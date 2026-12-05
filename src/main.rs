@@ -569,7 +569,7 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
         .set_read_timeout(Some(Duration::from_millis(250)))
         .map_err(|error| error.to_string())?;
     println!(
-        "Sondeando {mixer} desde {} (solo lectura).",
+        "Sondeando {mixer} desde {} (solo lectura)…",
         socket.local_addr().map_err(|error| error.to_string())?
     );
     for path in ["/info", "/status", "/ch/01/mix/fader"] {
@@ -600,9 +600,9 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
         }
     }
     if replies == 0 {
-        Err("La mesa no respondi�. Comprueba que X32 Edit siga conectada, la red y el permiso de entrada UDP en el Firewall de Windows.".into())
+        Err("La mesa no respondió. Comprueba que X32 Edit siga conectada, la red y el permiso de entrada UDP en el Firewall de Windows.".into())
     } else {
-        println!("Prueba completada: {replies} respuesta(s) OSC. No se modific� ning�n par�metro.");
+        println!("Prueba completada: {replies} respuesta(s) OSC. No se modificó ningún parámetro.");
         Ok(())
     }
 }
@@ -643,7 +643,7 @@ fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<
     send_meter_subscription(socket, mixer, "/meters/0");
     send_meter_subscription(socket, mixer, "/meters/2");
     let _ = events.send(Event::Status(
-        "Sincronizando controles y medidores.".into(),
+        "Sincronizando controles y medidores…".into(),
         false,
     ));
 }
@@ -684,7 +684,7 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                         mixer = None;
                         waiting_since = None;
                         last_response = None;
-                        let _ = events.send(Event::Status("IP de la mesa no v�lida".into(), false));
+                        let _ = events.send(Event::Status("IP de la mesa no válida".into(), false));
                     }
                     (_, Err(error)) => {
                         socket = None;
@@ -730,7 +730,7 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                             last_response = Some(Instant::now());
                             let _ = events.send(Event::Message(path, value));
                             let _ =
-                                events.send(Event::Status(format!("Conectada � {address}"), true));
+                                events.send(Event::Status(format!("Conectada · {address}"), true));
                         }
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
@@ -753,13 +753,13 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
             if waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(4)) {
                 waiting_since = None;
                 let _ = events.send(Event::Status(
-                    "Sin respuesta OSC � revisa red/IP".into(),
+                    "Sin respuesta OSC · revisa red/IP".into(),
                     false,
                 ));
             }
             if last_response.is_some_and(|time| time.elapsed() >= Duration::from_secs(20)) {
                 last_response = None;
-                let _ = events.send(Event::Status("Se perdi� la respuesta OSC".into(), false));
+                let _ = events.send(Event::Status("Se perdió la respuesta OSC".into(), false));
             }
         }
     }
@@ -913,7 +913,7 @@ impl X32App {
         let port = self.port.trim().parse::<u16>().unwrap_or(DEFAULT_PORT);
         let _ = self.commands.send(Command::Connect(host, port));
         self.online = false;
-        self.status = "Abriendo conexi�n OSC.".into();
+        self.status = "Abriendo conexión OSC…".into();
     }
 
     fn output_routes_ui(&mut self, ui: &mut egui::Ui) {
@@ -929,12 +929,12 @@ impl X32App {
                 "Asigna fuente, punto de toma y polaridad a cada una de las 16 salidas P16.",
             ),
             OutputKind::Xlr => (
-                "Salidas anal�gicas XLR",
-                "Asigna se�ales a las 8 salidas XLR traseras de la X32 Rack.",
+                "Salidas analógicas XLR",
+                "Asigna señales a las 8 salidas XLR traseras de la X32 Rack.",
             ),
             OutputKind::Aux => (
                 "Salidas auxiliares",
-                "Asigna se�ales a las 6 salidas f�sicas Aux Out de la mesa.",
+                "Asigna señales a las 6 salidas físicas Aux Out de la mesa.",
             ),
         };
         ui.label(
@@ -1157,7 +1157,7 @@ impl X32App {
                     RichText::new(
                         fader_db(channel.fader)
                             .map(|db| format!("{db:+.1} dB"))
-                            .unwrap_or_else(|| "-8".into()),
+                            .unwrap_or_else(|| "−∞".into()),
                     )
                     .monospace()
                     .size(if compact { 11.0 } else { 12.0 })
@@ -1203,7 +1203,7 @@ impl X32App {
                         .min_size(Vec2::new(strip_width - 20.0, button_height)),
                     )
                     .on_hover_text(if send_mode {
-                        format!("Activar o desactivar el env�o al bus {send_bus:02}")
+                        format!("Activar o desactivar el envío al bus {send_bus:02}")
                     } else {
                         "Silenciar o activar este canal".into()
                     })
@@ -1339,7 +1339,7 @@ impl eframe::App for X32App {
                                 .color(Color32::from_rgb(29, 47, 54)),
                         );
                         ui.label(
-                            RichText::new("MIXER � OSC / ETHERNET")
+                            RichText::new("MIXER · OSC / ETHERNET")
                                 .size(11.0)
                                 .color(Color32::from_rgb(82, 103, 113)),
                         );
@@ -1403,7 +1403,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new(&self.status).size(12.0).color(status_color));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
-                            RichText::new("X32 RACK � FW 4.x")
+                            RichText::new("X32 RACK · FW 4.x")
                                 .size(11.0)
                                 .color(Color32::from_rgb(82, 103, 113)),
                         );
@@ -1421,7 +1421,7 @@ impl eframe::App for X32App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let received = self.strips.iter().filter(|strip| strip.seen).count();
                     let meters = self.strips.iter().filter(|strip| strip.meter_seen).count();
-                    ui.label(RichText::new(format!("ESTADO � {received}/{} CONTROLES � {meters} MEDIDORES", self.strips.len())).size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    ui.label(RichText::new(format!("ESTADO · {received}/{} CONTROLES · {meters} MEDIDORES", self.strips.len())).size(12.0).color(Color32::from_rgb(66, 87, 96)));
                 });
             });
             ui.add_space(15.0);
@@ -1445,7 +1445,7 @@ impl eframe::App for X32App {
 
             if self.settings_open {
                 glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
-                    ui.label(RichText::new("TAMA�OS DE INTERFAZ").size(14.0).strong().color(ACCENT));
+                    ui.label(RichText::new("TAMAÑOS DE INTERFAZ").size(14.0).strong().color(ACCENT));
                     let before = self.settings;
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
@@ -1471,7 +1471,7 @@ impl eframe::App for X32App {
                         self.sends_on_fader = false;
                     }
                     let send_fill = if self.sends_on_fader { ACCENT } else { Color32::from_rgb(252, 254, 255) };
-                    if ui.add_sized([180.0, 44.0], egui::Button::new("ENV�OS / IEM").fill(send_fill).corner_radius(8)).clicked() {
+                    if ui.add_sized([180.0, 44.0], egui::Button::new("ENVÍOS / IEM").fill(send_fill).corner_radius(8)).clicked() {
                         self.sends_on_fader = true;
                         for strip in &mut self.send_strips { strip.send_target = Some(self.send_bus); }
                         let _ = self.commands.send(Command::RequestBusSends(self.send_bus));
@@ -1515,7 +1515,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("VISTA DE DIRECTO").size(12.0).strong().color(ACCENT));
                     ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("RUST  �  EGUI  �  OSC/UDP").size(11.0).monospace().color(Color32::from_rgb(82, 103, 113)));
+                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(11.0).monospace().color(Color32::from_rgb(82, 103, 113)));
                     });
                 });
             });
@@ -1552,4 +1552,3 @@ fn main() -> eframe::Result<()> {
         Box::new(|_creation_context| Ok(Box::new(X32App::new()))),
     )
 }
-
