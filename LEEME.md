@@ -15,8 +15,8 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
 - Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; no incluyen la fuente, los envios ni el fader.
 - Botones de activacion de los seis mute groups.
-- Ajustes de ancho de pista, ancho y alto de fader y alto de botones. Se guardan en el perfil local de Windows.
-- Interfaz clara, adaptable a la ventana y desplazable horizontalmente para pantallas estrechas.
+- Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader y alto de botones.
+- Navegacion agrupada por mezcla y salidas, con una breve descripcion de cada vista y atajos contextuales.
 - Sincronización OSC periódica.
 
 Las vistas XLR, Aux Out y Ultranet configuran el ruteo de las salidas físicas; el nivel se controla desde el bus, matriz o canal que alimenta cada salida.
