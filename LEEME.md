@@ -1,35 +1,38 @@
-# X32 Personalizada
+# X32 Control Desk
 
-Aplicación de escritorio para Windows escrita en Rust. Se comunica con la Behringer X32 Rack por OSC/UDP, puerto 10023.
+Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa Behringer X32 mediante OSC/UDP. No es un producto oficial de Behringer.
 
-## Iniciar
+## Funciones actuales
 
-- Ejecuta `Iniciar X32 Personal.bat`.
-- La IP predeterminada es `192.168.1.113`; pulsa **Conectar**.
-- El PC debe estar en la misma red que la mesa. La X32 Rack va conectada por Ethernet al router/punto de acceso; el PC puede usar Wi-Fi.
+- Vista de canales 1–16, 17–32 y vista general 1–32.
+- Faders con lectura en dB y medidores de señal recibidos de la mesa.
+- Controles de mute y solo por canal.
+- Interfaz clara, adaptable al tamaño de la ventana y con botones grandes.
+- Sincronización OSC periódica.
 
-La conexión inicia `/xremote` y pide nombres, faders, mute y solo de los 32 canales. El sondeo inicial no cambia parámetros de la mesa. Al mover un fader o pulsar Mute/Solo, sí se envía el cambio correspondiente.
+## Conexión
 
-## Interfaz
+1. Ejecuta `Iniciar X32 Control Desk.bat`.
+2. Comprueba que el PC esté en la misma red que la mesa. El PC puede conectarse por Wi-Fi si llega a la red de la X32.
+3. La IP inicial es `192.168.1.113` y el puerto OSC es `10023`.
+4. Pulsa **Conectar**.
 
-Ventana nativa Rust/egui. El estilo usa tarjetas translúcidas, reflejos suaves y capas oscuras como interpretación visual de Liquid Glass. No usa APIs de Apple ni necesita macOS.
-
-## Prueba de conexión
-
-La captura de X32 Edit muestra `X32RACK-09-C4-28`, firmware 4.13, mesa `192.168.1.113` y PC `192.168.1.11`. Una consulta OSC de solo lectura enviada desde este entorno no recibió respuesta; queda pendiente confirmar la recepción al abrir esta versión Rust en el PC donde X32 Edit aparece conectado.
+Al conectar, la app solicita el estado de canales y activa la suscripción de medidores. Consultar el estado no cambia la mezcla. Al mover un fader o pulsar Mute/Solo sí se envía el cambio a la mesa.
 
 ## Compilar
+
+Requiere Rust y Cargo instalados. Desde esta carpeta:
 
 ```powershell
 cargo build --release
 ```
 
-El ejecutable queda en `target\release\x32-personalizada.exe`.
+El ejecutable se genera en `target\release\x32-control-desk.exe`.
 
 ## Diagnóstico OSC de solo lectura
 
 ```powershell
-target\release\x32-personalizada.exe --probe 192.168.1.113
+target\release\x32-control-desk.exe --probe 192.168.1.113
 ```
 
-Consulta `/info`, `/status` y el fader del canal 1 durante tres segundos. No cambia la mezcla. Si Windows pregunta, permite la comunicación en redes privadas para recibir las respuestas UDP.
+La prueba consulta información de la mesa y medidores durante unos segundos; no envía cambios de mezcla. Si Windows solicita permiso de red, permite la comunicación en redes privadas para recibir respuestas UDP.

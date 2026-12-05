@@ -706,7 +706,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("X32").size(25.0).strong().color(ACCENT));
                     ui.vertical(|ui| {
                         ui.label(
-                            RichText::new("PANEL PERSONAL")
+                            RichText::new("X32 CONTROL DESK")
                                 .size(14.0)
                                 .strong()
                                 .color(Color32::from_rgb(29, 47, 54)),
@@ -856,13 +856,13 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("X32 Personalizada")
+            .with_title("X32 Control Desk")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([720.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "X32 Personalizada",
+        "X32 Control Desk",
         options,
         Box::new(|_creation_context| Ok(Box::new(X32App::new()))),
     )

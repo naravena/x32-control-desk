@@ -2151,7 +2151,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "x32-personalizada"
+name = "x32-control-desk"
 version = "0.2.0"
 dependencies = [
  "eframe",
