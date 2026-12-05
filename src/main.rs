@@ -507,6 +507,21 @@ impl Layer {
         }
     }
 
+    fn description(self) -> &'static str {
+        match self {
+            Self::Inputs => "32 canales de entrada · mezcla, mute/solo, EQ y procesado.",
+            Self::AuxIn => "Entradas auxiliares · ajusta sus niveles y siléncialas desde aquí.",
+            Self::FxReturns => "Retornos de efectos · mezcla el nivel de cada efecto en la salida.",
+            Self::FxRack => "Configura las fuentes y parámetros de los procesadores FX 1–4.",
+            Self::Buses => "Mezclas de monitores, grupos y envíos a buses.",
+            Self::Dca => "Controla varios canales juntos sin cambiar su mezcla individual.",
+            Self::MainMatrix => "Control de Main L/R, Mono/C y matrices.",
+            Self::Ultranet => "Asigna las fuentes y niveles que reciben los dispositivos P16.",
+            Self::XlrOut => "Configura las fuentes de las salidas físicas XLR.",
+            Self::AuxOut => "Configura las fuentes de las salidas auxiliares.",
+        }
+    }
+
     fn range(self) -> std::ops::Range<usize> {
         match self {
             Self::Inputs => 0..CHANNELS,
@@ -547,19 +562,6 @@ fn fx_enum_selected(slot: &FxSlot, index: usize, options: &[&str]) -> usize {
     };
     selected.min(options.len() - 1)
 }
-
-const LAYERS: [Layer; 10] = [
-    Layer::Inputs,
-    Layer::AuxIn,
-    Layer::FxReturns,
-    Layer::FxRack,
-    Layer::Buses,
-    Layer::Dca,
-    Layer::MainMatrix,
-    Layer::Ultranet,
-    Layer::XlrOut,
-    Layer::AuxOut,
-];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OutputKind {
@@ -3778,28 +3780,48 @@ impl eframe::App for X32App {
                     ui.label(RichText::new(format!("ESTADO · {received}/{} CONTROLES · {meters} MEDIDORES", self.strips.len())).size(12.0).color(Color32::from_rgb(66, 87, 96)));
                 });
             });
-            ui.add_space(15.0);
+            ui.label(RichText::new(self.layer.description()).size(13.0).color(Color32::from_rgb(66, 87, 96)));
+            ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
-                for layer in LAYERS {
-                    let selected = self.layer == layer;
-                    let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
-                    let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
-                    let label = layer.label();
-                    let width = if label.len() > 10 { 154.0 } else { 126.0 };
-                    if ui.add_sized([width, 44.0], egui::Button::new(RichText::new(label).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
-                        self.layer = layer;
-                    }
-                }
-                ui.add_space(10.0);
-                if ui.add_sized([130.0, 44.0], egui::Button::new(RichText::new("APARIENCIA").size(12.0).strong()).corner_radius(9)).clicked() {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("MEZCLA").size(10.0).strong().color(Color32::from_rgb(96, 116, 124)));
+                    ui.horizontal_wrapped(|ui| {
+                        for layer in [Layer::Inputs, Layer::AuxIn, Layer::FxReturns, Layer::FxRack, Layer::Buses, Layer::Dca, Layer::MainMatrix] {
+                            let selected = self.layer == layer;
+                            let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
+                            let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
+                            let label = layer.label();
+                            let width = if label.len() > 10 { 142.0 } else { 112.0 };
+                            if ui.add_sized([width, 44.0], egui::Button::new(RichText::new(label).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
+                                self.layer = layer;
+                            }
+                        }
+                    });
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("SALIDAS").size(10.0).strong().color(Color32::from_rgb(96, 116, 124)));
+                    ui.horizontal_wrapped(|ui| {
+                        for layer in [Layer::Ultranet, Layer::XlrOut, Layer::AuxOut] {
+                            let selected = self.layer == layer;
+                            let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
+                            let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
+                            if ui.add_sized([112.0, 44.0], egui::Button::new(RichText::new(layer.label()).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
+                                self.layer = layer;
+                            }
+                        }
+                    });
+                });
+                if ui.add_sized([130.0, 44.0], egui::Button::new(RichText::new("INTERFAZ").size(12.0).strong()).corner_radius(9)).clicked() {
                     self.settings_open = !self.settings_open;
                 }
             });
             ui.add_space(12.0);
 
+            if matches!(self.layer, Layer::Inputs | Layer::Buses) {
             glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("PROCESADO DEL CANAL").strong().color(ACCENT));
+                    ui.label(RichText::new("ATAJOS DEL CANAL").strong().color(ACCENT));
                     egui::ComboBox::from_id_salt("processing_channel")
                         .selected_text(format!("{} · {}", self.strips[self.selected_processing_channel].short_label(), self.strips[self.selected_processing_channel].name))
                         .show_ui(ui, |ui| {
@@ -3821,7 +3843,7 @@ impl eframe::App for X32App {
                         self.dynamics_open = Some(target); self.preamp_open = None; self.gate_open = None; self.eq_open = None;
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
-                    if ui.add_sized([105.0, 42.0], egui::Button::new(RichText::new("EQ · PRESETS").strong().color(Color32::WHITE)).fill(ACCENT).corner_radius(8)).clicked() {
+                    if ui.add_sized([120.0, 42.0], egui::Button::new(RichText::new("EQ Y PRESETS").strong().color(Color32::WHITE)).fill(ACCENT).corner_radius(8)).clicked() {
                         self.eq_open = Some(target); self.preamp_open = None; self.gate_open = None; self.dynamics_open = None;
                         let _ = self.commands.send(Command::RequestEq(channel_number));
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
@@ -3829,6 +3851,7 @@ impl eframe::App for X32App {
                 });
             });
             ui.add_space(12.0);
+            }
 
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("MUTE GROUPS").strong().color(ACCENT));
@@ -3844,6 +3867,7 @@ impl eframe::App for X32App {
                 glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
                     ui.label(RichText::new("TAMAÑOS DE INTERFAZ").size(14.0).strong().color(ACCENT));
                     let before = self.settings;
+                    ui.label("Ajusta los controles a tu pantalla. Los cambios se guardan automáticamente.");
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
                         ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
@@ -3855,6 +3879,10 @@ impl eframe::App for X32App {
                         || (before.fader_height - self.settings.fader_height).abs() > 0.1
                         || (before.channel_width - self.settings.channel_width).abs() > 0.1
                     {
+                        save_ui_settings(self.settings);
+                    }
+                    if ui.button("Restablecer tamaños").clicked() {
+                        self.settings = UiSettings::default();
                         save_ui_settings(self.settings);
                     }
                 });
