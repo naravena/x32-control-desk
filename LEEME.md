@@ -6,7 +6,7 @@ Primera versión de escritorio local para Windows. La interfaz se abre en el nav
 
 1. Instala Node.js 20 o posterior si el equipo no lo tiene.
 2. Ejecuta `Iniciar X32 Personal.bat`.
-3. Escribe la IP de la X32 Rack y pulsa **Conectar**.
+3. La IP `192.168.1.113` ya aparece puesta; pulsa **Conectar**. Puedes cambiarla si la mesa recibe otra dirección.
 
 El puerto OSC predeterminado es UDP 10023. El ordenador y la mesa deben tener conectividad de red entre sí. El servicio de la interfaz escucha solo en el propio ordenador (`127.0.0.1`).
 

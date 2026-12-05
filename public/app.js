@@ -10,7 +10,7 @@ let state = { mixer: { active: false, lastSeen: null }, channels: [] };
 let isOnline = false;
 
 const savedHost = localStorage.getItem('x32-host');
-if (savedHost) hostInput.value = savedHost;
+hostInput.value = savedHost || '192.168.1.113';
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
