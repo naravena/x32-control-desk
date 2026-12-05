@@ -1,0 +1,9 @@
+{
+  "name": "x32-personalizada",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Panel personalizable para Behringer X32 Rack mediante OSC sobre Ethernet",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
