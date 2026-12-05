@@ -3018,68 +3018,100 @@ impl X32App {
     }
 
     fn eq_window(&mut self, ctx: &egui::Context) {
-        let Some(channel_index) = self.eq_open else {
-            return;
-        };
+        let Some(channel_index) = self.eq_open else { return; };
         let Some(channel) = self.strips.get(channel_index) else {
             self.eq_open = None;
             return;
         };
-        let title = format!("EQ - {} - {}", channel.short_label(), channel.name);
+        let title = format!("EQ · {} · {}", channel.short_label(), channel.name);
         let channel_number = channel.number;
-        let mut keep_open = true;
         let connected = self.online;
         let commands = self.commands.clone();
-        // Clone the small preset list so saving a custom preset in the window
-        // does not conflict with the UI's read-only list borrow.
         let presets = self.eq_presets.clone();
         let channel_presets = self.channel_presets.clone();
         let mut selected_preset = self.selected_eq_preset.min(presets.len().saturating_sub(1));
         let mut selected_band = self.selected_eq_band.min(3);
+        let mut keep_open = true;
         let eq = &mut self.channel_eq[channel_index];
         let processing = &mut self.channel_processing[channel_index];
 
         egui::Window::new(title)
             .open(&mut keep_open)
             .resizable(true)
-            .default_size([840.0, 650.0])
-            .min_width(520.0)
+            .default_size([900.0, 720.0])
+            .min_width(560.0)
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(if eq.seen {
-                            "Sincronizado con la mesa"
-                        } else if connected {
-                            "Esperando lectura de la mesa"
-                        } else {
-                            "Edición local · pendiente de sincronizar"
-                        })
-                        .size(12.0)
-                        .color(if eq.seen { ACCENT } else { Color32::from_rgb(140, 96, 0) }),
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add_enabled(connected, egui::Button::new("Recargar EQ"))
-                            .clicked()
-                        {
-                            let _ = commands.send(Command::RequestEq(channel_number));
+                    let status = if eq.seen {
+                        "Sincronizado con la mesa"
+                    } else if connected {
+                        "Esperando lectura de la mesa"
+                    } else {
+                        "Edición local · pendiente de sincronizar"
+                    };
+                    ui.label(RichText::new(status).size(12.0).color(if eq.seen { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    if ui.add_enabled(connected, egui::Button::new("Leer de la mesa")).clicked() {
+                        let _ = commands.send(Command::RequestEq(channel_number));
+                    }
+                });
+
+                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                    ui.label(RichText::new("PRESET DE EQ").strong().color(ACCENT));
+                    ui.horizontal_wrapped(|ui| {
+                        egui::ComboBox::from_id_salt("channel_eq_preset")
+                            .width(260.0)
+                            .selected_text(presets.get(selected_preset).map(|preset| preset.name.as_str()).unwrap_or("Plano"))
+                            .show_ui(ui, |ui| {
+                                for (index, preset) in presets.iter().enumerate() {
+                                    ui.selectable_value(&mut selected_preset, index, &preset.name);
+                                }
+                            });
+                        self.selected_eq_preset = selected_preset;
+                        if ui.add(egui::Button::new("Aplicar preset").fill(ACCENT).corner_radius(7)).clicked() {
+                            if let Some(preset) = presets.get(selected_preset) {
+                                *eq = preset.state.clone();
+                                if connected {
+                                    for (path, value) in channel_eq_messages(channel_number, eq) {
+                                        let _ = commands.send(Command::Send(path, value));
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    ui.label(RichText::new("Voz, coros, bombo, caja, bajo, guitarras, piano y más. Son puntos de partida: escucha y ajusta cada fuente.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.new_eq_preset_name).hint_text("Nombre para guardar este EQ").desired_width(240.0));
+                        if ui.add_enabled(!self.new_eq_preset_name.trim().is_empty(), egui::Button::new("Guardar EQ como preset")).clicked() {
+                            let name = self.new_eq_preset_name.trim().to_owned();
+                            if !name.is_empty() {
+                                self.eq_presets.push(EqPreset { name, built_in: false, state: eq.clone() });
+                                self.selected_eq_preset = self.eq_presets.len() - 1;
+                                save_custom_eq_presets(&self.eq_presets);
+                                self.new_eq_preset_name.clear();
+                            }
                         }
                     });
                 });
 
-                ui.add_space(8.0);
+                ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     let old_eq_on = eq.eq_on;
-                    ui.add_enabled_ui(true, |ui| {
-                        ui.checkbox(&mut eq.eq_on, "EQ activado")
-                            .on_hover_text("Activalo y desactivalo para comparar con y sin EQ. Compara a volumen similar: mas fuerte puede parecer mejor sin serlo.");
-                    });
-                    if old_eq_on != eq.eq_on {
-                        let _ = commands.send(Command::Send(
-                            format!("/ch/{channel_number:02}/eq/on"),
-                            OscValue::Int(i32::from(eq.eq_on)),
-                        ));
+                    ui.checkbox(&mut eq.eq_on, "EQ activado");
+                    if old_eq_on != eq.eq_on && connected {
+                        let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/on"), OscValue::Int(i32::from(eq.eq_on))));
                     }
+                    ui.separator();
+                    let old_hpf_on = eq.hpf_on;
+                    ui.checkbox(&mut eq.hpf_on, "Filtro pasa altos");
+                    if old_hpf_on != eq.hpf_on && connected {
+                        let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpon"), OscValue::Int(i32::from(eq.hpf_on))));
+                    }
+                    let mut hpf_hz = eq_frequency_from_raw(eq.hpf, 20.0, 400.0);
+                    if ui.add_enabled(eq.hpf_on, egui::Slider::new(&mut hpf_hz, 20.0..=400.0).logarithmic(true).suffix(" Hz").text("Corte")).changed() {
+                        eq.hpf = eq_frequency_to_raw(hpf_hz, 20.0, 400.0);
+                        if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf))); }
+                    }
+                });
 
                 ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
                 let hpf_frequency = eq.hpf_on.then(|| eq_frequency_from_raw(eq.hpf, 20.0, 400.0));
@@ -3091,162 +3123,19 @@ impl X32App {
                             band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
                             band.gain = eq_gain_to_raw(gain);
                             selected_band = index;
-                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
-                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                            if connected {
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                            }
                         }
                     }
                     Some(EqGraphEdit::Hpf { frequency }) => {
                         eq.hpf = eq_frequency_to_raw(frequency, 20.0, 400.0);
-                        let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf)));
+                        if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf))); }
                     }
                     None => {}
                 }
 
-                ui.collapsing("Presets de ecualización y canal", |ui| {
-                ui.add_space(8.0);
-                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Preset de partida").strong());
-                        egui::ComboBox::from_id_salt("channel_eq_preset")
-                            .width(230.0)
-                            .selected_text(
-                                presets
-                                    .get(selected_preset)
-                                    .map(|preset| preset.name.as_str())
-                                    .unwrap_or("Plano"),
-                            )
-                            .show_ui(ui, |ui| {
-                                for (index, preset) in presets.iter().enumerate() {
-                                    ui.selectable_value(
-                                        &mut selected_preset,
-                                        index,
-                                        &preset.name,
-                                    );
-                                }
-                            });
-                        self.selected_eq_preset = selected_preset;
-                        if ui
-                            .add(
-                                egui::Button::new("Aplicar a este canal")
-                                    .fill(ACCENT)
-                                    .corner_radius(7),
-                            )
-                            .clicked()
-                        {
-                            if let Some(preset) = presets.get(selected_preset) {
-                                *eq = preset.state.clone();
-                                eq.seen = true;
-                                for (path, value) in channel_eq_messages(channel_number, eq) {
-                                    let _ = commands.send(Command::Send(path, value));
-                                }
-                            }
-                        }
-                    });
-                    ui.label(
-                        RichText::new("Son puntos de partida: cada voz, instrumento, micro y sala responde distinto. Escucha y ajusta antes de dejarlo en la mezcla.")
-                            .size(12.0)
-                            .color(Color32::from_rgb(66, 87, 96)),
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.new_eq_preset_name)
-                                .hint_text("Nombre para guardar este EQ")
-                                .desired_width(235.0),
-                        );
-                        if ui
-                            .add_enabled(
-                                !self.new_eq_preset_name.trim().is_empty(),
-                                egui::Button::new("Guardar como preset"),
-                            )
-                            .clicked()
-                        {
-                            let name = self.new_eq_preset_name.trim().to_owned();
-                            if !name.is_empty() {
-                                self.eq_presets.push(EqPreset {
-                                    name,
-                                    built_in: false,
-                                    state: eq.clone(),
-                                });
-                                self.selected_eq_preset = self.eq_presets.len() - 1;
-                                save_custom_eq_presets(&self.eq_presets);
-                                self.new_eq_preset_name.clear();
-                            }
-                        }
-                    });
-                });
-
-                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("PRESET DE CANAL").strong().color(ACCENT));
-                        let mut selected = self.selected_channel_preset.min(channel_presets.len().saturating_sub(1));
-                        egui::ComboBox::from_id_salt("full_channel_preset")
-                            .width(220.0)
-                            .selected_text(channel_presets.get(selected).map(|preset| preset.name.as_str()).unwrap_or("Sin presets guardados"))
-                            .show_ui(ui, |ui| {
-                                for (index, preset) in channel_presets.iter().enumerate() {
-                                    ui.selectable_value(&mut selected, index, &preset.name);
-                                }
-                            });
-                        self.selected_channel_preset = selected;
-                        if ui.add_enabled(!channel_presets.is_empty(), egui::Button::new("Aplicar a este canal").fill(ACCENT).corner_radius(7)).clicked() {
-                            if let Some(preset) = channel_presets.get(selected) {
-                                *eq = preset.eq.clone();
-                                eq.seen = true;
-                                *processing = preset.processing;
-                                processing.seen = true;
-                                for (path, value) in channel_eq_messages(channel_number, eq).into_iter().chain(channel_processing_messages(channel_number, processing)) {
-                                    let _ = commands.send(Command::Send(path, value));
-                                }
-                            }
-                        }
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.new_channel_preset_name).hint_text("Guardar canal: voz lead, teclado L...").desired_width(255.0));
-                        if ui.add_enabled(!self.new_channel_preset_name.trim().is_empty(), egui::Button::new("Guardar canal completo")).clicked() {
-                            let name = self.new_channel_preset_name.trim().to_owned();
-                            if !name.is_empty() {
-                                self.channel_presets.push(ChannelPreset { name, eq: eq.clone(), processing: *processing });
-                                self.selected_channel_preset = self.channel_presets.len() - 1;
-                                save_channel_presets(&self.channel_presets);
-                                self.new_channel_preset_name.clear();
-                            }
-                        }
-                    });
-                    ui.label("Incluye EQ, filtro pasa altos, trim, polaridad, panorama, gate, dinamica y grupos. No incluye fuente de entrada, envios ni fader.");
-                });
-                });
-
-                ui.separator();
-                    let old_hpf_on = eq.hpf_on;
-                    ui.add_enabled_ui(true, |ui| {
-                        ui.checkbox(&mut eq.hpf_on, "Pasa altos");
-                    });
-                    if old_hpf_on != eq.hpf_on {
-                        let _ = commands.send(Command::Send(
-                            format!("/ch/{channel_number:02}/preamp/hpon"),
-                            OscValue::Int(i32::from(eq.hpf_on)),
-                        ));
-                    }
-                    let mut hpf_hz = eq_frequency_from_raw(eq.hpf, 20.0, 400.0);
-                    let old_hpf_hz = hpf_hz;
-                    ui.add_enabled_ui(eq.hpf_on, |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut hpf_hz, 20.0..=400.0)
-                                .logarithmic(true)
-                                .suffix(" Hz")
-                                .text("Corte"),
-                        );
-                    });
-                    if (hpf_hz - old_hpf_hz).abs() > 0.01 {
-                        eq.hpf = eq_frequency_to_raw(hpf_hz, 20.0, 400.0);
-                        let _ = commands.send(Command::Send(
-                            format!("/ch/{channel_number:02}/preamp/hpf"),
-                            OscValue::Float(eq.hpf),
-                        ));
-                    }
-                });
-
-                ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("BANDAS").strong().color(ACCENT));
                     for band_index in 0..eq.bands.len() {
@@ -3261,7 +3150,7 @@ impl X32App {
                         ui.heading(format!("Banda {}", selected_band + 1));
                         let old_on = band.on;
                         ui.checkbox(&mut band.on, "Activa");
-                        if old_on != band.on {
+                        if old_on != band.on && connected {
                             let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/on", selected_band + 1), OscValue::Int(i32::from(band.on))));
                         }
                         let old_kind = band.kind;
@@ -3270,7 +3159,7 @@ impl X32App {
                             .show_ui(ui, |ui| {
                                 for kind in 0..=5 { ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind)); }
                             });
-                        if old_kind != band.kind {
+                        if old_kind != band.kind && connected {
                             let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/type", selected_band + 1), OscValue::Int(band.kind)));
                         }
                     });
@@ -3279,27 +3168,66 @@ impl X32App {
                             let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
                             if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
                                 band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
-                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency)));
+                                if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency))); }
                             }
                             let mut gain = eq_gain_from_raw(band.gain);
                             if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
                                 band.gain = eq_gain_to_raw(gain);
-                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain)));
+                                if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain))); }
                             }
                         });
                         let mut q = eq_q_from_raw(band.q);
                         if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
                             band.q = eq_q_to_raw(q);
-                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q)));
+                            if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q))); }
                         }
                     });
                 });
+
+                ui.collapsing("Presets completos de canal", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("EQ + procesado").strong());
+                        let mut selected = self.selected_channel_preset.min(channel_presets.len().saturating_sub(1));
+                        egui::ComboBox::from_id_salt("full_channel_preset")
+                            .width(240.0)
+                            .selected_text(channel_presets.get(selected).map(|preset| preset.name.as_str()).unwrap_or("Sin presets guardados"))
+                            .show_ui(ui, |ui| {
+                                for (index, preset) in channel_presets.iter().enumerate() {
+                                    ui.selectable_value(&mut selected, index, &preset.name);
+                                }
+                            });
+                        self.selected_channel_preset = selected;
+                        if ui.add_enabled(!channel_presets.is_empty(), egui::Button::new("Aplicar al canal").fill(ACCENT).corner_radius(7)).clicked() {
+                            if let Some(preset) = channel_presets.get(selected) {
+                                *eq = preset.eq.clone();
+                                *processing = preset.processing;
+                                if connected {
+                                    for (path, value) in channel_eq_messages(channel_number, eq).into_iter().chain(channel_processing_messages(channel_number, processing)) {
+                                        let _ = commands.send(Command::Send(path, value));
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.new_channel_preset_name).hint_text("Nombre para guardar el canal").desired_width(255.0));
+                        if ui.add_enabled(!self.new_channel_preset_name.trim().is_empty(), egui::Button::new("Guardar canal completo")).clicked() {
+                            let name = self.new_channel_preset_name.trim().to_owned();
+                            if !name.is_empty() {
+                                self.channel_presets.push(ChannelPreset { name, eq: eq.clone(), processing: *processing });
+                                self.selected_channel_preset = self.channel_presets.len() - 1;
+                                save_channel_presets(&self.channel_presets);
+                                self.new_channel_preset_name.clear();
+                            }
+                        }
+                    });
+                    ui.label("Incluye EQ, filtro pasa altos, trim, polaridad, panorama, gate, dinamica y grupos; no incluye fuente, envios ni fader.");
+                });
             });
 
-        if !keep_open {
-            self.eq_open = None;
-        }
+        if !keep_open { self.eq_open = None; }
         self.selected_eq_band = selected_band;
+        self.selected_eq_preset = selected_preset;
     }
 }
 
