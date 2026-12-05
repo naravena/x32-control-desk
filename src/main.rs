@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 const CHANNELS: usize = 32;
 const AUX_INPUTS: usize = 8;
 const FX_RETURNS: usize = 8;
+const FX_ENGINES: usize = 4;
 const BUSES: usize = 16;
 const DCAS: usize = 8;
 const MATRICES: usize = 6;
@@ -33,6 +34,8 @@ enum Command {
     RequestEq(usize),
     RequestChannelProcessing(usize),
     RequestBusEq(usize),
+    RequestFx(usize),
+    SetFxType(usize, i32),
     Send(String, OscValue),
 }
 
@@ -80,6 +83,132 @@ struct BusEq {
     on: bool,
     seen: bool,
     bands: [EqBand; 6],
+}
+
+#[derive(Clone)]
+struct FxSlot {
+    effect_type: i32,
+    type_seen: bool,
+    source_left: i32,
+    source_right: i32,
+    source_seen: bool,
+    parameters: [f32; 12],
+    parameter_int: [bool; 12],
+    parameters_seen: [bool; 12],
+}
+
+impl FxSlot {
+    fn new() -> Self {
+        Self {
+            effect_type: 10,
+            type_seen: false,
+            source_left: 1,
+            source_right: 1,
+            source_seen: false,
+            parameters: [0.0; 12],
+            parameter_int: [false; 12],
+            parameters_seen: [false; 12],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FxFloatSpec {
+    index: usize,
+    label: &'static str,
+    minimum: f32,
+    maximum: f32,
+    logarithmic: bool,
+}
+
+const HALL_REVERB_PARAMS: [FxFloatSpec; 12] = [
+    FxFloatSpec { index: 0, label: "Pre-delay", minimum: 0.0, maximum: 200.0, logarithmic: false },
+    FxFloatSpec { index: 1, label: "Decay", minimum: 0.2, maximum: 5.0, logarithmic: true },
+    FxFloatSpec { index: 2, label: "Tamaño", minimum: 2.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 3, label: "Damping", minimum: 1_000.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 4, label: "Difusión", minimum: 1.0, maximum: 30.0, logarithmic: false },
+    FxFloatSpec { index: 5, label: "Nivel", minimum: -12.0, maximum: 12.0, logarithmic: false },
+    FxFloatSpec { index: 6, label: "Corte grave", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 7, label: "Corte agudo", minimum: 200.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 8, label: "Bass multiplier", minimum: 0.5, maximum: 2.0, logarithmic: true },
+    FxFloatSpec { index: 9, label: "Anchura", minimum: 0.0, maximum: 50.0, logarithmic: false },
+    FxFloatSpec { index: 10, label: "Shape", minimum: 0.0, maximum: 250.0, logarithmic: false },
+    FxFloatSpec { index: 11, label: "Modulación", minimum: 0.0, maximum: 100.0, logarithmic: false },
+];
+
+const PLATE_REVERB_PARAMS: [FxFloatSpec; 12] = [
+    FxFloatSpec { index: 0, label: "Pre-delay", minimum: 0.0, maximum: 200.0, logarithmic: false },
+    FxFloatSpec { index: 1, label: "Decay", minimum: 0.5, maximum: 10.0, logarithmic: true },
+    FxFloatSpec { index: 2, label: "Tamaño", minimum: 2.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 3, label: "Damping", minimum: 1_000.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 4, label: "Difusión", minimum: 1.0, maximum: 30.0, logarithmic: false },
+    FxFloatSpec { index: 5, label: "Nivel", minimum: -12.0, maximum: 12.0, logarithmic: false },
+    FxFloatSpec { index: 6, label: "Corte grave", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 7, label: "Corte agudo", minimum: 200.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 8, label: "Bass multiplier", minimum: 0.5, maximum: 2.0, logarithmic: true },
+    FxFloatSpec { index: 9, label: "Crossover", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 10, label: "Modulación", minimum: 0.0, maximum: 50.0, logarithmic: false },
+    FxFloatSpec { index: 11, label: "Velocidad de modulación", minimum: 0.0, maximum: 100.0, logarithmic: false },
+];
+
+const STEREO_CHORUS_PARAMS: [FxFloatSpec; 11] = [
+    FxFloatSpec { index: 0, label: "Velocidad", minimum: 0.05, maximum: 5.0, logarithmic: true },
+    FxFloatSpec { index: 1, label: "Profundidad L", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 2, label: "Profundidad R", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 3, label: "Delay L", minimum: 0.5, maximum: 50.0, logarithmic: true },
+    FxFloatSpec { index: 4, label: "Delay R", minimum: 0.5, maximum: 50.0, logarithmic: true },
+    FxFloatSpec { index: 5, label: "Mezcla", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 6, label: "Corte grave", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 7, label: "Corte agudo", minimum: 200.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 8, label: "Fase", minimum: 0.0, maximum: 180.0, logarithmic: false },
+    FxFloatSpec { index: 9, label: "Onda", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 10, label: "Anchura", minimum: 0.0, maximum: 100.0, logarithmic: false },
+];
+
+const STEREO_DELAY_PARAMS: [FxFloatSpec; 9] = [
+    FxFloatSpec { index: 0, label: "Mezcla", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 1, label: "Tiempo", minimum: 1.0, maximum: 3_000.0, logarithmic: false },
+    FxFloatSpec { index: 5, label: "Offset L/R", minimum: -100.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 6, label: "Corte grave", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 7, label: "Corte agudo", minimum: 200.0, maximum: 20_000.0, logarithmic: true },
+    FxFloatSpec { index: 8, label: "Corte grave feedback", minimum: 10.0, maximum: 500.0, logarithmic: true },
+    FxFloatSpec { index: 9, label: "Feedback izquierdo", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 10, label: "Feedback derecho", minimum: 0.0, maximum: 100.0, logarithmic: false },
+    FxFloatSpec { index: 11, label: "Corte agudo feedback", minimum: 200.0, maximum: 20_000.0, logarithmic: true },
+];
+const DLY_MODES: &[&str] = &["Stereo", "Cross", "Mono"];
+const DLY_FACTORS: &[&str] = &["1/4", "3/8", "1/2", "2/3", "1", "4/3", "3/2", "2", "3"];
+
+fn fx_float_from_raw(raw: f32, spec: FxFloatSpec) -> f32 {
+    if spec.logarithmic {
+        spec.minimum * (spec.maximum / spec.minimum).powf(raw.clamp(0.0, 1.0))
+    } else {
+        spec.minimum + raw.clamp(0.0, 1.0) * (spec.maximum - spec.minimum)
+    }
+}
+
+fn fx_float_to_raw(value: f32, spec: FxFloatSpec) -> f32 {
+    if spec.logarithmic {
+        (value.clamp(spec.minimum, spec.maximum) / spec.minimum).ln()
+            / (spec.maximum / spec.minimum).ln()
+    } else {
+        (value.clamp(spec.minimum, spec.maximum) - spec.minimum)
+            / (spec.maximum - spec.minimum)
+    }
+}
+
+fn fx_type_name(effect_type: i32) -> &'static str {
+    match effect_type {
+        0 => "Hall Reverb",
+        5 => "Plate Reverb",
+        10 => "Stereo Delay",
+        13 => "Stereo Chorus",
+        _ => "Otro algoritmo",
+    }
+}
+
+fn fx_expected_parameters(effect_type: i32) -> usize {
+    if effect_type == 13 { 11 } else { 12 }
 }
 
 impl BusEq {
@@ -353,6 +482,7 @@ enum Layer {
     Inputs,
     AuxIn,
     FxReturns,
+    FxRack,
     Buses,
     Dca,
     MainMatrix,
@@ -367,6 +497,7 @@ impl Layer {
             Self::Inputs => "INPUTS",
             Self::AuxIn => "AUX IN",
             Self::FxReturns => "FX RETURNS",
+            Self::FxRack => "FX RACK",
             Self::Buses => "BUSES / IEM",
             Self::Dca => "DCA",
             Self::MainMatrix => "MAIN / MATRIX",
@@ -392,15 +523,36 @@ impl Layer {
                 CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
                     ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS
             }
-            Self::Ultranet | Self::XlrOut | Self::AuxOut => 0..0,
+            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut => 0..0,
         }
     }
 }
 
-const LAYERS: [Layer; 9] = [
+fn fx_source_name(source: i32) -> String {
+    match source {
+        0 => "Insert".into(),
+        1..=16 => format!("Mix Bus {:02}", source),
+        17 => "Main C / Mono".into(),
+        _ => "Desconocido".into(),
+    }
+}
+
+fn fx_enum_selected(slot: &FxSlot, index: usize, options: &[&str]) -> usize {
+    if options.is_empty() { return 0; }
+    let value = slot.parameters[index];
+    let selected = if slot.parameter_int[index] || value > 1.0 {
+        value.round() as usize
+    } else {
+        (value.clamp(0.0, 1.0) * (options.len() - 1) as f32).round() as usize
+    };
+    selected.min(options.len() - 1)
+}
+
+const LAYERS: [Layer; 10] = [
     Layer::Inputs,
     Layer::AuxIn,
     Layer::FxReturns,
+    Layer::FxRack,
     Layer::Buses,
     Layer::Dca,
     Layer::MainMatrix,
@@ -898,6 +1050,51 @@ fn apply_bus_eq_message(states: &mut [BusEq], bus: usize, path: &str, value: &Os
         state.seen = true;
     }
     matched
+}
+
+fn request_fx_slot(socket: &UdpSocket, mixer: SocketAddr, slot: usize) {
+    if !(1..=FX_ENGINES).contains(&slot) { return; }
+    let prefix = format!("/fx/{slot:02}");
+    for path in [format!("{prefix}/type"), format!("{prefix}/source/l"), format!("{prefix}/source/r")] {
+        send_packet(socket, mixer, &path, None);
+    }
+    for parameter in 1..=12 {
+        send_packet(socket, mixer, &format!("{prefix}/par/{parameter:02}"), None);
+    }
+}
+
+fn apply_fx_message(slots: &mut [FxSlot], path: &str, value: &OscValue) -> bool {
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    if parts.len() < 3 || parts[0] != "fx" { return false; }
+    let Some(slot_index) = parts[1].parse::<usize>().ok().and_then(|slot| slot.checked_sub(1)) else { return false; };
+    let Some(slot) = slots.get_mut(slot_index).filter(|_| slot_index < FX_ENGINES) else { return false; };
+    match parts.as_slice() {
+        ["fx", _, "type"] => {
+            if let OscValue::Int(effect_type) = value {
+                if slot.effect_type != *effect_type { slot.parameters_seen = [false; 12]; }
+                slot.effect_type = *effect_type;
+                slot.type_seen = true;
+                true
+            } else { false }
+        }
+        ["fx", _, "source", "l"] => {
+            if let OscValue::Int(source) = value { slot.source_left = (*source).clamp(0, 17); slot.source_seen = true; true } else { false }
+        }
+        ["fx", _, "source", "r"] => {
+            if let OscValue::Int(source) = value { slot.source_right = (*source).clamp(0, 17); slot.source_seen = true; true } else { false }
+        }
+        ["fx", _, "par", parameter] => {
+            let Some(index) = parameter.parse::<usize>().ok().and_then(|number| number.checked_sub(1)).filter(|index| *index < 12) else { return false; };
+            match value {
+                OscValue::Int(raw) => { slot.parameters[index] = *raw as f32; slot.parameter_int[index] = true; }
+                OscValue::Float(raw) => { slot.parameters[index] = *raw; slot.parameter_int[index] = false; }
+                _ => return false,
+            }
+            slot.parameters_seen[index] = true;
+            true
+        }
+        _ => false,
+    }
 }
 
 fn request_channel_processing(socket: &UdpSocket, mixer: SocketAddr, channel: usize) {
@@ -2022,6 +2219,7 @@ fn save_channel_presets(presets: &[ChannelPreset]) {
 fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
     send_packet(socket, mixer, "/xremote", None);
     request_all_state(socket, mixer);
+    for slot in 1..=FX_ENGINES { request_fx_slot(socket, mixer, slot); }
     send_meter_subscription(socket, mixer, "/meters/0");
     send_meter_subscription(socket, mixer, "/meters/2");
     let _ = events.send(Event::Status(
@@ -2115,6 +2313,20 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                     }
                 }
             }
+            Ok(Command::RequestFx(slot)) => {
+                if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                    request_fx_slot(sock, address, slot);
+                }
+            }
+            Ok(Command::SetFxType(slot, effect_type)) => {
+                if (1..=FX_ENGINES).contains(&slot) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        send_packet(sock, address, &format!("/fx/{slot:02}/type"), Some(OscValue::Int(effect_type)));
+                        thread::sleep(Duration::from_millis(80));
+                        request_fx_slot(sock, address, slot);
+                    }
+                }
+            }
             Ok(Command::Send(path, value)) => {
                 if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
                     send_packet(sock, address, &path, Some(value));
@@ -2172,6 +2384,8 @@ struct X32App {
     strips: Vec<Strip>,
     channel_eq: Vec<ChannelEq>,
     bus_eq: Vec<BusEq>,
+    fx_slots: Vec<FxSlot>,
+    selected_fx_slot: usize,
     channel_processing: Vec<ChannelProcessing>,
     send_strips: Vec<Strip>,
     eq_presets: Vec<EqPreset>,
@@ -2225,6 +2439,8 @@ impl X32App {
             strips,
             channel_eq: (0..CHANNELS).map(|_| ChannelEq::new()).collect(),
             bus_eq: (0..BUSES).map(|_| BusEq::new()).collect(),
+            fx_slots: (0..FX_ENGINES).map(|_| FxSlot::new()).collect(),
+            selected_fx_slot: 0,
             channel_processing: (0..CHANNELS).map(|_| ChannelProcessing::new()).collect(),
             send_strips,
             eq_presets,
@@ -2334,6 +2550,7 @@ impl X32App {
         {
             apply_bus_eq_message(&mut self.bus_eq, bus, path, &value);
         }
+        apply_fx_message(&mut self.fx_slots, path, &value);
         for route in &mut self.routes {
             let matched = if path == route.source_path() {
                 if let OscValue::Int(source) = value {
@@ -2370,6 +2587,161 @@ impl X32App {
         self.status = "Abriendo conexión OSC…".into();
     }
 
+    fn fx_rack_ui(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("RACK DE EFECTOS").size(21.0).strong().color(Color32::from_rgb(27, 44, 51)));
+        ui.label(RichText::new("FX 1–4 · Delay estéreo y Hall Reverb · los retornos se mezclan en la capa FX RETURNS.").size(13.0).color(Color32::from_rgb(66, 87, 96)));
+        ui.add_space(12.0);
+
+        ui.horizontal_wrapped(|ui| {
+            for index in 0..FX_ENGINES {
+                let selected = self.selected_fx_slot == index;
+                let label = format!("FX {}{}", index + 1, if self.fx_slots[index].type_seen { "" } else { " ·" });
+                if ui.add_sized([92.0, 46.0], egui::Button::new(RichText::new(label).strong()).fill(if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) }).corner_radius(8)).clicked() {
+                    self.selected_fx_slot = index;
+                    if self.online { let _ = self.commands.send(Command::RequestFx(index + 1)); }
+                }
+            }
+        });
+
+        let selected = self.selected_fx_slot.min(FX_ENGINES - 1);
+        let slot_number = selected + 1;
+        let connected = self.online;
+        let commands = self.commands.clone();
+        {
+            let slot = &mut self.fx_slots[selected];
+            ui.add_space(10.0);
+            glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let synced = slot.type_seen && slot.source_seen && slot.parameters_seen[..fx_expected_parameters(slot.effect_type)].iter().all(|seen| *seen);
+                    let status = if synced { "Sincronizado" } else if connected { "Leyendo parámetros del slot" } else { "Desconectado · conecta la mesa para leer y controlar este slot" };
+                    ui.label(RichText::new(status).color(if synced { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    if ui.add_enabled(connected, egui::Button::new("Leer slot de la mesa")).clicked() {
+                        slot.parameters_seen = [false; 12];
+                        slot.type_seen = false;
+                        slot.source_seen = false;
+                        let _ = commands.send(Command::RequestFx(slot_number));
+                    }
+                });
+
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Efecto").strong());
+                    let mut selected_type = slot.effect_type;
+                    egui::ComboBox::from_id_salt(("fx_type", slot_number))
+                        .selected_text(if slot.type_seen { fx_type_name(slot.effect_type) } else { "Selecciona o lee el slot" })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut selected_type, 10, "Stereo Delay");
+                            ui.selectable_value(&mut selected_type, 0, "Hall Reverb");
+                            ui.selectable_value(&mut selected_type, 5, "Plate Reverb");
+                            ui.selectable_value(&mut selected_type, 13, "Stereo Chorus");
+                        });
+                    if selected_type != slot.effect_type {
+                        slot.effect_type = selected_type;
+                        slot.type_seen = false;
+                        slot.parameters_seen = [false; 12];
+                        if connected { let _ = commands.send(Command::SetFxType(slot_number, selected_type)); }
+                    }
+                });
+
+                ui.columns(2, |columns| {
+                    let mut left = slot.source_left;
+                    egui::ComboBox::from_id_salt(("fx_source", slot_number, "l"))
+                        .selected_text(format!("Entrada L · {}", fx_source_name(left)))
+                        .show_ui(&mut columns[0], |ui| {
+                            for source in 0..=17 { ui.selectable_value(&mut left, source, fx_source_name(source)); }
+                        });
+                    if left != slot.source_left {
+                        slot.source_left = left;
+                        if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/source/l"), OscValue::Int(left))); }
+                    }
+                    let mut right = slot.source_right;
+                    egui::ComboBox::from_id_salt(("fx_source", slot_number, "r"))
+                        .selected_text(format!("Entrada R · {}", fx_source_name(right)))
+                        .show_ui(&mut columns[1], |ui| {
+                            for source in 0..=17 { ui.selectable_value(&mut right, source, fx_source_name(source)); }
+                        });
+                    if right != slot.source_right {
+                        slot.source_right = right;
+                        if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/source/r"), OscValue::Int(right))); }
+                    }
+                });
+
+                ui.separator();
+                let ready = slot.parameters_seen[..fx_expected_parameters(slot.effect_type)].iter().all(|seen| *seen);
+                if slot.effect_type == 10 {
+                    ui.label(RichText::new("STEREO DELAY").strong().color(ACCENT));
+                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    ui.add_enabled_ui(ready, |ui| {
+                        for (index, label, options) in [(2, "Modo", DLY_MODES), (3, "Factor L", DLY_FACTORS), (4, "Factor R", DLY_FACTORS)] {
+                            let mut value = fx_enum_selected(slot, index, options);
+                            let mut changed = false;
+                            egui::ComboBox::from_id_salt(("fx_delay_enum", slot_number, index))
+                                .selected_text(format!("{label}: {}", options[value]))
+                                .show_ui(ui, |ui| {
+                                    for (option_index, option) in options.iter().enumerate() {
+                                        if ui.selectable_value(&mut value, option_index, *option).clicked() { changed = true; }
+                                    }
+                                });
+                            if changed {
+                                slot.parameters[index] = value as f32;
+                                slot.parameter_int[index] = true;
+                                if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", index + 1), OscValue::Int(value as i32))); }
+                            }
+                        }
+                        ui.columns(2, |columns| {
+                            for (index, spec) in STEREO_DELAY_PARAMS.iter().enumerate() {
+                                let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
+                                let suffix = if spec.label.contains("Corte") { " Hz" } else if spec.label == "Tiempo" { " ms" } else if spec.label == "Mezcla" || spec.label.starts_with("Feedback") || spec.label == "Offset L/R" { " %" } else { "" };
+                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                    slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
+                                    slot.parameter_int[spec.index] = false;
+                                    if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }
+                                }
+                            }
+                        });
+                    });
+                } else if slot.effect_type == 0 || slot.effect_type == 5 {
+                    let specs = if slot.effect_type == 0 { HALL_REVERB_PARAMS } else { PLATE_REVERB_PARAMS };
+                    ui.label(RichText::new(fx_type_name(slot.effect_type).to_uppercase()).strong().color(ACCENT));
+                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    ui.add_enabled_ui(ready, |ui| {
+                        ui.columns(2, |columns| {
+                            for (index, spec) in specs.iter().enumerate() {
+                                let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
+                                let suffix = if spec.label.contains("Corte") || spec.label == "Damping" { " Hz" } else if spec.label == "Pre-delay" { " ms" } else if spec.label == "Decay" { " s" } else if spec.label == "Nivel" { " dB" } else { "" };
+                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                    slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
+                                    slot.parameter_int[spec.index] = false;
+                                    if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }
+                                }
+                            }
+                        });
+                    });
+                } else if slot.effect_type == 13 {
+                    ui.label(RichText::new("STEREO CHORUS").strong().color(ACCENT));
+                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    ui.add_enabled_ui(ready, |ui| {
+                        ui.columns(2, |columns| {
+                            for (index, spec) in STEREO_CHORUS_PARAMS.iter().enumerate() {
+                                let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
+                                let suffix = if spec.label.contains("Corte") { " Hz" } else if spec.label.starts_with("Delay") { " ms" } else if spec.label == "Velocidad" { " Hz" } else if spec.label.contains("Profundidad") || spec.label == "Mezcla" || spec.label == "Anchura" { " %" } else if spec.label == "Fase" { "°" } else { "" };
+                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                    slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
+                                    slot.parameter_int[spec.index] = false;
+                                    if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }
+                                }
+                            }
+                        });
+                    });
+                } else {
+                    ui.colored_label(Color32::from_rgb(151, 92, 0), format!("{} (tipo {}). El editor incluye Stereo Delay, Hall/Plate Reverb y Stereo Chorus.", fx_type_name(slot.effect_type), slot.effect_type));
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Los FX 1–4 se configuran aquí; los niveles de retorno y mute están en FX RETURNS.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+            if ui.button("Ir a FX RETURNS").clicked() { self.layer = Layer::FxReturns; }
+        });
+    }
     fn output_routes_ui(&mut self, ui: &mut egui::Ui) {
         let kind = match self.layer {
             Layer::Ultranet => OutputKind::Ultranet,
@@ -3519,7 +3891,9 @@ impl eframe::App for X32App {
                 ui.add_space(10.0);
             }
 
-            if matches!(self.layer, Layer::Ultranet | Layer::XlrOut | Layer::AuxOut) {
+            if self.layer == Layer::FxRack {
+                self.fx_rack_ui(ui);
+            } else if matches!(self.layer, Layer::Ultranet | Layer::XlrOut | Layer::AuxOut) {
                 self.output_routes_ui(ui);
             } else {
                 let send_mode = self.layer == Layer::Buses && self.sends_on_fader;
