@@ -1,11 +1,18 @@
 use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const CHANNELS: usize = 32;
+const AUX_INPUTS: usize = 8;
+const FX_RETURNS: usize = 8;
+const BUSES: usize = 16;
+const DCAS: usize = 8;
+const MATRICES: usize = 6;
+const MAIN_OUTPUTS: usize = 2;
 const DEFAULT_HOST: &str = "192.168.1.113";
 const DEFAULT_PORT: u16 = 10023;
 const ACCENT: Color32 = Color32::from_rgb(0, 111, 105);
@@ -22,6 +29,7 @@ enum OscValue {
 enum Command {
     Connect(String, u16),
     Disconnect,
+    RequestBusSends(usize),
     Send(String, OscValue),
 }
 
@@ -31,8 +39,21 @@ enum Event {
     Message(String, OscValue),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StripKind {
+    Input,
+    AuxInput,
+    FxReturn,
+    Bus,
+    Dca,
+    Matrix,
+    MainStereo,
+    MainMono,
+}
+
 #[derive(Clone)]
-struct Channel {
+struct Strip {
+    kind: StripKind,
     number: usize,
     name: String,
     fader: f32,
@@ -41,21 +62,391 @@ struct Channel {
     seen: bool,
     meter: f32,
     meter_seen: bool,
+    send_target: Option<usize>,
 }
 
-impl Channel {
-    fn new(number: usize) -> Self {
+impl Strip {
+    fn new(kind: StripKind, number: usize) -> Self {
+        let label = match kind {
+            StripKind::Input => format!("CH {number:02}"),
+            StripKind::AuxInput => format!("AUX {number}"),
+            StripKind::FxReturn => format!("FX {number}"),
+            StripKind::Bus => format!("BUS {number:02}"),
+            StripKind::Dca => format!("DCA {number}"),
+            StripKind::Matrix => format!("MTX {number}"),
+            StripKind::MainStereo => "MAIN LR".into(),
+            StripKind::MainMono => "MONO/C".into(),
+        };
         Self {
+            kind,
             number,
-            name: format!("CH {number:02}"),
+            name: label,
             fader: 0.75,
             on: true,
             solo: false,
             seen: false,
             meter: 0.0,
             meter_seen: false,
+            send_target: None,
         }
     }
+
+    fn name_path(&self) -> String {
+        match self.kind {
+            StripKind::Input => format!("/ch/{:02}/config/name", self.number),
+            StripKind::AuxInput => format!("/auxin/{:02}/config/name", self.number),
+            StripKind::FxReturn => format!("/fxrtn/{:02}/config/name", self.number),
+            StripKind::Bus => format!("/bus/{:02}/config/name", self.number),
+            StripKind::Dca => format!("/dca/{}/config/name", self.number),
+            StripKind::Matrix => format!("/mtx/{:02}/config/name", self.number),
+            StripKind::MainStereo => "/main/st/config/name".into(),
+            StripKind::MainMono => "/main/m/config/name".into(),
+        }
+    }
+
+    fn short_label(&self) -> String {
+        match self.kind {
+            StripKind::Input => format!("CH {:02}", self.number),
+            StripKind::AuxInput => format!("AUX {}", self.number),
+            StripKind::FxReturn => format!("FX {}", self.number),
+            StripKind::Bus => format!("BUS {:02}", self.number),
+            StripKind::Dca => format!("DCA {}", self.number),
+            StripKind::Matrix => format!("MTX {}", self.number),
+            StripKind::MainStereo => "MAIN LR".into(),
+            StripKind::MainMono => "MAIN C/M".into(),
+        }
+    }
+
+    fn fader_path(&self) -> String {
+        if let Some(bus) = self.send_target {
+            return format!("/ch/{:02}/mix/{bus:02}/level", self.number);
+        }
+        match self.kind {
+            StripKind::Input => format!("/ch/{:02}/mix/fader", self.number),
+            StripKind::AuxInput => format!("/auxin/{:02}/mix/fader", self.number),
+            StripKind::FxReturn => format!("/fxrtn/{:02}/mix/fader", self.number),
+            StripKind::Bus => format!("/bus/{:02}/mix/fader", self.number),
+            StripKind::Dca => format!("/dca/{}/fader", self.number),
+            StripKind::Matrix => format!("/mtx/{:02}/mix/fader", self.number),
+            StripKind::MainStereo => "/main/st/mix/fader".into(),
+            StripKind::MainMono => "/main/m/mix/fader".into(),
+        }
+    }
+
+    fn on_path(&self) -> String {
+        if let Some(bus) = self.send_target {
+            return format!("/ch/{:02}/mix/{bus:02}/on", self.number);
+        }
+        match self.kind {
+            StripKind::Input => format!("/ch/{:02}/mix/on", self.number),
+            StripKind::AuxInput => format!("/auxin/{:02}/mix/on", self.number),
+            StripKind::FxReturn => format!("/fxrtn/{:02}/mix/on", self.number),
+            StripKind::Bus => format!("/bus/{:02}/mix/on", self.number),
+            StripKind::Dca => format!("/dca/{}/on", self.number),
+            StripKind::Matrix => format!("/mtx/{:02}/mix/on", self.number),
+            StripKind::MainStereo => "/main/st/mix/on".into(),
+            StripKind::MainMono => "/main/m/mix/on".into(),
+        }
+    }
+
+    fn solo_path(&self) -> Option<String> {
+        let index = match self.kind {
+            StripKind::Input => self.number,
+            StripKind::AuxInput => CHANNELS + self.number,
+            StripKind::FxReturn => CHANNELS + AUX_INPUTS + self.number,
+            StripKind::Bus => CHANNELS + AUX_INPUTS + FX_RETURNS + self.number,
+            StripKind::Matrix => CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + self.number,
+            StripKind::MainStereo => 71,
+            StripKind::MainMono => 72,
+            StripKind::Dca => return None,
+        };
+        Some(format!("/-stat/solosw/{index:02}"))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct UiSettings {
+    channel_width: f32,
+    fader_width: f32,
+    fader_height: f32,
+    button_height: f32,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self {
+            channel_width: 72.0,
+            fader_width: 26.0,
+            fader_height: 220.0,
+            button_height: 44.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Inputs,
+    AuxIn,
+    FxReturns,
+    Buses,
+    Dca,
+    MainMatrix,
+    Ultranet,
+    XlrOut,
+    AuxOut,
+}
+
+impl Layer {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Inputs => "INPUTS",
+            Self::AuxIn => "AUX IN",
+            Self::FxReturns => "FX RETURNS",
+            Self::Buses => "BUSES / IEM",
+            Self::Dca => "DCA",
+            Self::MainMatrix => "MAIN / MATRIX",
+            Self::Ultranet => "ULTRANET P16",
+            Self::XlrOut => "XLR OUT",
+            Self::AuxOut => "AUX OUT",
+        }
+    }
+
+    fn range(self) -> std::ops::Range<usize> {
+        match self {
+            Self::Inputs => 0..CHANNELS,
+            Self::AuxIn => CHANNELS..CHANNELS + AUX_INPUTS,
+            Self::FxReturns => CHANNELS + AUX_INPUTS..CHANNELS + AUX_INPUTS + FX_RETURNS,
+            Self::Buses => {
+                CHANNELS + AUX_INPUTS + FX_RETURNS..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES
+            }
+            Self::Dca => {
+                CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES
+                    ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
+            }
+            Self::MainMatrix => {
+                CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
+                    ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS
+            }
+            Self::Ultranet | Self::XlrOut | Self::AuxOut => 0..0,
+        }
+    }
+}
+
+const LAYERS: [Layer; 9] = [
+    Layer::Inputs,
+    Layer::AuxIn,
+    Layer::FxReturns,
+    Layer::Buses,
+    Layer::Dca,
+    Layer::MainMatrix,
+    Layer::Ultranet,
+    Layer::XlrOut,
+    Layer::AuxOut,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OutputKind {
+    Xlr,
+    Aux,
+    Ultranet,
+}
+
+#[derive(Clone)]
+struct OutputRoute {
+    kind: OutputKind,
+    number: usize,
+    source: i32,
+    tap: i32,
+    invert: bool,
+    seen: bool,
+}
+
+impl OutputRoute {
+    fn new(kind: OutputKind, number: usize) -> Self {
+        Self {
+            kind,
+            number,
+            source: 0,
+            tap: 8,
+            invert: false,
+            seen: false,
+        }
+    }
+    fn source_path(&self) -> String {
+        let family = match self.kind {
+            OutputKind::Xlr => "main",
+            OutputKind::Aux => "aux",
+            OutputKind::Ultranet => "p16",
+        };
+        format!("/outputs/{family}/{:02}/src", self.number)
+    }
+    fn tap_path(&self) -> String {
+        let family = match self.kind {
+            OutputKind::Xlr => "main",
+            OutputKind::Aux => "aux",
+            OutputKind::Ultranet => "p16",
+        };
+        format!("/outputs/{family}/{:02}/pos", self.number)
+    }
+    fn invert_path(&self) -> String {
+        let family = match self.kind {
+            OutputKind::Xlr => "main",
+            OutputKind::Aux => "aux",
+            OutputKind::Ultranet => "p16",
+        };
+        format!("/outputs/{family}/{:02}/invert", self.number)
+    }
+    fn label(&self) -> String {
+        match self.kind {
+            OutputKind::Xlr => format!("XLR {:02}", self.number),
+            OutputKind::Aux => format!("AUX OUT {:02}", self.number),
+            OutputKind::Ultranet => format!("P16 {:02}", self.number),
+        }
+    }
+}
+
+fn all_routes() -> Vec<OutputRoute> {
+    (1..=16)
+        .map(|n| OutputRoute::new(OutputKind::Ultranet, n))
+        .chain((1..=8).map(|n| OutputRoute::new(OutputKind::Xlr, n)))
+        .chain((1..=6).map(|n| OutputRoute::new(OutputKind::Aux, n)))
+        .collect()
+}
+
+fn output_source_name(value: i32) -> String {
+    match value {
+        0 => "OFF".into(),
+        1 => "Main L".into(),
+        2 => "Main R".into(),
+        3 => "Main C/M".into(),
+        4..=19 => format!("Mix Bus {:02}", value - 3),
+        20..=25 => format!("Matrix {:02}", value - 19),
+        26..=57 => format!("Direct Out CH {:02}", value - 25),
+        58..=65 => format!("Direct Out Aux {}", value - 57),
+        66..=73 => {
+            let n = value - 66;
+            format!(
+                "Direct Out FX {}{}",
+                n / 2 + 1,
+                if n % 2 == 0 { "L" } else { "R" }
+            )
+        }
+        74 => "Monitor L".into(),
+        75 => "Monitor R".into(),
+        76 => "Talkback".into(),
+        _ => "Desconocido".into(),
+    }
+}
+
+fn output_tap_name(value: i32) -> &'static str {
+    match value {
+        0 => "Input / LC",
+        1 => "Input / LC + Mute",
+        2 => "Pre EQ",
+        3 => "Pre EQ + Mute",
+        4 => "Post EQ",
+        5 => "Post EQ + Mute",
+        6 => "Pre Fader",
+        7 => "Pre Fader + Mute",
+        _ => "Post Fader",
+    }
+}
+
+fn all_strips() -> Vec<Strip> {
+    let mut strips = Vec::with_capacity(
+        CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS,
+    );
+    for (kind, count) in [
+        (StripKind::Input, CHANNELS),
+        (StripKind::AuxInput, AUX_INPUTS),
+        (StripKind::FxReturn, FX_RETURNS),
+        (StripKind::Bus, BUSES),
+        (StripKind::Dca, DCAS),
+        (StripKind::Matrix, MATRICES),
+    ] {
+        for number in 1..=count {
+            strips.push(Strip::new(kind, number));
+        }
+    }
+    strips.push(Strip::new(StripKind::MainStereo, 1));
+    strips.push(Strip::new(StripKind::MainMono, 1));
+    strips
+}
+
+fn settings_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("LOCALAPPDATA"))
+        .map(PathBuf::from)
+        .map(|path| path.join("X32 Control Desk").join("settings.ini"))
+}
+
+fn load_ui_settings() -> UiSettings {
+    let mut settings = UiSettings::default();
+    let Some(path) = settings_path() else {
+        return settings;
+    };
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return settings;
+    };
+    for line in contents.lines() {
+        let Some((key, raw_value)) = line.split_once('=') else {
+            continue;
+        };
+        let Ok(value) = raw_value.trim().parse::<f32>() else {
+            continue;
+        };
+        match key.trim() {
+            "channel_width" => settings.channel_width = value.clamp(60.0, 120.0),
+            "fader_width" => settings.fader_width = value.clamp(16.0, 48.0),
+            "fader_height" => settings.fader_height = value.clamp(150.0, 360.0),
+            "button_height" => settings.button_height = value.clamp(40.0, 72.0),
+            _ => {}
+        }
+    }
+    settings
+}
+
+fn save_ui_settings(settings: UiSettings) {
+    let Some(path) = settings_path() else { return };
+    let Some(parent) = path.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let contents = format!(
+        "channel_width={:.0}\nfader_width={:.0}\nfader_height={:.0}\nbutton_height={:.0}\n",
+        settings.channel_width, settings.fader_width, settings.fader_height, settings.button_height,
+    );
+    let _ = std::fs::write(path, contents);
+}
+
+fn apply_strip_message(strip: &mut Strip, path: &str, value: &OscValue) -> bool {
+    let matched = if path == strip.name_path() {
+        if let OscValue::String(name) = value {
+            strip.name = name.trim().to_string();
+        }
+        true
+    } else if path == strip.fader_path() {
+        if let OscValue::Float(level) = value {
+            strip.fader = level.clamp(0.0, 1.0);
+        }
+        true
+    } else if path == strip.on_path() {
+        if let OscValue::Int(on) = value {
+            strip.on = *on != 0;
+        }
+        true
+    } else if strip.solo_path().as_deref() == Some(path) {
+        if let OscValue::Int(solo) = value {
+            strip.solo = *solo != 0;
+        }
+        true
+    } else {
+        false
+    };
+    if matched {
+        strip.seen = true;
+    }
+    matched
 }
 
 fn osc_string(text: &str, output: &mut Vec<u8>) {
@@ -159,10 +550,10 @@ fn send_packet(socket: &UdpSocket, mixer: SocketAddr, address: &str, value: Opti
     let _ = socket.send_to(&encode_osc(address, value), mixer);
 }
 
-fn send_meter_subscription(socket: &UdpSocket, mixer: SocketAddr) {
+fn send_meter_subscription(socket: &UdpSocket, mixer: SocketAddr, page: &str) {
     let packet = encode_osc_args(
         "/meters",
-        &[OscValue::String("/meters/1".into()), OscValue::Int(2)],
+        &[OscValue::String(page.into()), OscValue::Int(2)],
     );
     let _ = socket.send_to(&packet, mixer);
 }
@@ -184,7 +575,8 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
     for path in ["/info", "/status", "/ch/01/mix/fader"] {
         send_packet(&socket, mixer, path, None);
     }
-    send_meter_subscription(&socket, mixer);
+    send_meter_subscription(&socket, mixer, "/meters/0");
+    send_meter_subscription(&socket, mixer, "/meters/2");
     let until = Instant::now() + Duration::from_secs(3);
     let mut buffer = [0_u8; 2048];
     let mut replies = 0;
@@ -215,27 +607,43 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
     }
 }
 
-fn request_channel_state(socket: &UdpSocket, mixer: SocketAddr) {
+fn request_all_state(socket: &UdpSocket, mixer: SocketAddr) {
+    for strip in all_strips() {
+        for path in [strip.name_path(), strip.fader_path(), strip.on_path()] {
+            send_packet(socket, mixer, &path, None);
+        }
+        if let Some(path) = strip.solo_path() {
+            send_packet(socket, mixer, &path, None);
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    for route in all_routes() {
+        for path in [route.source_path(), route.tap_path(), route.invert_path()] {
+            send_packet(socket, mixer, &path, None);
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn request_bus_sends(socket: &UdpSocket, mixer: SocketAddr, bus: usize) {
     for channel in 1..=CHANNELS {
-        let n = format!("{channel:02}");
         for path in [
-            format!("/ch/{n}/config/name"),
-            format!("/ch/{n}/mix/fader"),
-            format!("/ch/{n}/mix/on"),
-            format!("/-stat/solosw/{n}"),
+            format!("/ch/{channel:02}/mix/{bus:02}/level"),
+            format!("/ch/{channel:02}/mix/{bus:02}/on"),
         ] {
             send_packet(socket, mixer, &path, None);
         }
-        thread::sleep(Duration::from_millis(5));
+        thread::sleep(Duration::from_millis(2));
     }
 }
 
 fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
     send_packet(socket, mixer, "/xremote", None);
-    request_channel_state(socket, mixer);
-    send_meter_subscription(socket, mixer);
+    request_all_state(socket, mixer);
+    send_meter_subscription(socket, mixer, "/meters/0");
+    send_meter_subscription(socket, mixer, "/meters/2");
     let _ = events.send(Event::Status(
-        "Sincronizando canales y medidores…".into(),
+        "Sincronizando controles y medidores…".into(),
         false,
     ));
 }
@@ -297,6 +705,13 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                 last_response = None;
                 let _ = events.send(Event::Status("Desconectada".into(), false));
             }
+            Ok(Command::RequestBusSends(bus)) => {
+                if (1..=BUSES).contains(&bus) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_bus_sends(sock, address, bus);
+                    }
+                }
+            }
             Ok(Command::Send(path, value)) => {
                 if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
                     send_packet(sock, address, &path, Some(value));
@@ -327,11 +742,12 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                 last_heartbeat = Instant::now();
             }
             if last_meter_subscribe.elapsed() >= Duration::from_secs(8) {
-                send_meter_subscription(sock, address);
+                send_meter_subscription(sock, address, "/meters/0");
+                send_meter_subscription(sock, address, "/meters/2");
                 last_meter_subscribe = Instant::now();
             }
             if last_full_sync.elapsed() >= Duration::from_secs(30) {
-                request_channel_state(sock, address);
+                request_all_state(sock, address);
                 last_full_sync = Instant::now();
             }
             if waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(4)) {
@@ -350,12 +766,18 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
 }
 
 struct X32App {
-    channels: Vec<Channel>,
+    strips: Vec<Strip>,
+    send_strips: Vec<Strip>,
+    routes: Vec<OutputRoute>,
     host: String,
     port: String,
     status: String,
     online: bool,
-    bank: usize,
+    layer: Layer,
+    send_bus: usize,
+    sends_on_fader: bool,
+    settings: UiSettings,
+    settings_open: bool,
     commands: Sender<Command>,
     events: Receiver<Event>,
     last_fader_send: Vec<Instant>,
@@ -366,16 +788,32 @@ impl X32App {
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
         thread::spawn(move || network_worker(command_rx, event_tx));
+        let mut send_strips: Vec<Strip> = (1..=CHANNELS)
+            .map(|number| Strip::new(StripKind::Input, number))
+            .collect();
+        for strip in &mut send_strips {
+            strip.send_target = Some(1);
+            strip.fader = 0.0;
+            strip.on = false;
+        }
+        let strips = all_strips();
+        let settings = load_ui_settings();
         Self {
-            channels: (1..=CHANNELS).map(Channel::new).collect(),
+            last_fader_send: vec![Instant::now(); strips.len() + send_strips.len()],
+            strips,
+            send_strips,
+            routes: all_routes(),
             host: DEFAULT_HOST.into(),
             port: DEFAULT_PORT.to_string(),
             status: "Desconectada".into(),
             online: false,
-            bank: 0,
+            layer: Layer::Inputs,
+            send_bus: 1,
+            sends_on_fader: false,
+            settings,
+            settings_open: false,
             commands: command_tx,
             events: event_rx,
-            last_fader_send: vec![Instant::now(); CHANNELS],
         }
     }
 
@@ -392,49 +830,81 @@ impl X32App {
     }
 
     fn apply_message(&mut self, path: &str, value: OscValue) {
-        if path == "/meters/1" {
-            if let OscValue::Meters(values) = value {
-                for (index, level) in values.iter().take(CHANNELS).enumerate() {
-                    if let Some(channel) = self.channels.get_mut(index) {
-                        channel.meter = level.max(0.0);
-                        channel.meter_seen = true;
+        if let OscValue::Meters(values) = &value {
+            match path {
+                "/meters/0" => {
+                    for strip in &mut self.strips {
+                        let meter_index = match strip.kind {
+                            StripKind::Input => Some(strip.number - 1),
+                            StripKind::AuxInput => Some(CHANNELS + strip.number - 1),
+                            StripKind::FxReturn => Some(CHANNELS + AUX_INPUTS + strip.number - 1),
+                            StripKind::Bus => {
+                                Some(CHANNELS + AUX_INPUTS + FX_RETURNS + strip.number - 1)
+                            }
+                            StripKind::Matrix => {
+                                Some(CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + strip.number - 1)
+                            }
+                            _ => None,
+                        };
+                        if let Some(level) = meter_index.and_then(|index| values.get(index)) {
+                            strip.meter = level.max(0.0);
+                            strip.meter_seen = true;
+                        }
                     }
                 }
+                "/meters/2" => {
+                    for strip in &mut self.strips {
+                        let meter_index = match strip.kind {
+                            StripKind::Bus => Some(strip.number - 1),
+                            StripKind::Matrix => Some(BUSES + strip.number - 1),
+                            StripKind::MainStereo | StripKind::MainMono => None,
+                            _ => continue,
+                        };
+                        if let Some(index) = meter_index {
+                            if let Some(level) = values.get(index) {
+                                strip.meter = level.max(0.0);
+                                strip.meter_seen = true;
+                            }
+                        } else if strip.kind == StripKind::MainStereo {
+                            if let (Some(left), Some(right)) = (values.get(22), values.get(23)) {
+                                strip.meter = left.max(*right).max(0.0);
+                                strip.meter_seen = true;
+                            }
+                        } else if let Some(level) = values.get(24) {
+                            strip.meter = level.max(0.0);
+                            strip.meter_seen = true;
+                        }
+                    }
+                }
+                _ => {}
             }
             return;
         }
-        if let Some(rest) = path.strip_prefix("/ch/") {
-            let mut pieces = rest.split('/');
-            if let (Some(number), Some(section), Some(parameter)) =
-                (pieces.next(), pieces.next(), pieces.next())
-            {
-                if let Ok(number) = number.parse::<usize>() {
-                    if let Some(channel) = self.channels.get_mut(number.saturating_sub(1)) {
-                        match (section, parameter, value.clone()) {
-                            ("config", "name", OscValue::String(name)) => {
-                                channel.name = name.trim().to_string()
-                            }
-                            ("mix", "fader", OscValue::Float(level)) => {
-                                channel.fader = level.clamp(0.0, 1.0)
-                            }
-                            ("mix", "on", OscValue::Int(on)) => channel.on = on != 0,
-                            _ => {}
-                        }
-                        channel.seen = true;
-                    }
+        for route in &mut self.routes {
+            let matched = if path == route.source_path() {
+                if let OscValue::Int(source) = value {
+                    route.source = source.clamp(0, 76);
                 }
+                true
+            } else if path == route.tap_path() {
+                if let OscValue::Int(tap) = value {
+                    route.tap = tap.clamp(0, 8);
+                }
+                true
+            } else if path == route.invert_path() {
+                if let OscValue::Int(invert) = value {
+                    route.invert = invert != 0;
+                }
+                true
+            } else {
+                false
+            };
+            if matched {
+                route.seen = true;
             }
         }
-        if let Some(number) = path
-            .strip_prefix("/-stat/solosw/")
-            .and_then(|n| n.parse::<usize>().ok())
-        {
-            if let Some(channel) = self.channels.get_mut(number.saturating_sub(1)) {
-                if let OscValue::Int(solo) = value {
-                    channel.solo = solo != 0;
-                    channel.seen = true;
-                }
-            }
+        for strip in self.strips.iter_mut().chain(self.send_strips.iter_mut()) {
+            apply_strip_message(strip, path, &value);
         }
     }
 
@@ -446,28 +916,169 @@ impl X32App {
         self.status = "Abriendo conexión OSC…".into();
     }
 
-    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, strip_width: f32) {
-        let channel = &mut self.channels[index];
-        let number = channel.number;
+    fn output_routes_ui(&mut self, ui: &mut egui::Ui) {
+        let kind = match self.layer {
+            Layer::Ultranet => OutputKind::Ultranet,
+            Layer::XlrOut => OutputKind::Xlr,
+            Layer::AuxOut => OutputKind::Aux,
+            _ => return,
+        };
+        let (heading, description) = match kind {
+            OutputKind::Ultranet => (
+                "Ruteo Ultranet P16",
+                "Asigna fuente, punto de toma y polaridad a cada una de las 16 salidas P16.",
+            ),
+            OutputKind::Xlr => (
+                "Salidas analógicas XLR",
+                "Asigna señales a las 8 salidas XLR traseras de la X32 Rack.",
+            ),
+            OutputKind::Aux => (
+                "Salidas auxiliares",
+                "Asigna señales a las 6 salidas físicas Aux Out de la mesa.",
+            ),
+        };
+        ui.label(
+            RichText::new(heading)
+                .size(20.0)
+                .strong()
+                .color(Color32::from_rgb(27, 44, 51)),
+        );
+        ui.label(
+            RichText::new(description)
+                .size(13.0)
+                .color(Color32::from_rgb(66, 87, 96)),
+        );
+        ui.add_space(10.0);
+        let indices: Vec<usize> = self
+            .routes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, route)| (route.kind == kind).then_some(index))
+            .collect();
+        let command_sender = self.commands.clone();
+        let connected = self.online;
+        for index in indices {
+            let mut changed_source = None;
+            let mut changed_tap = None;
+            let mut changed_invert = None;
+            let route = &mut self.routes[index];
+            glass_frame(10, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(route.label())
+                            .size(14.0)
+                            .strong()
+                            .color(Color32::from_rgb(36, 57, 64)),
+                    );
+                    ui.add_enabled_ui(connected, |ui| {
+                        let before_source = route.source;
+                        egui::ComboBox::from_id_salt((
+                            "output_source",
+                            route.kind as u8,
+                            route.number,
+                        ))
+                        .width(230.0)
+                        .selected_text(output_source_name(route.source))
+                        .show_ui(ui, |ui| {
+                            for source in 0..=76 {
+                                ui.selectable_value(
+                                    &mut route.source,
+                                    source,
+                                    output_source_name(source),
+                                );
+                            }
+                        });
+                        if before_source != route.source {
+                            changed_source = Some(route.source);
+                        }
+
+                        let before_tap = route.tap;
+                        egui::ComboBox::from_id_salt((
+                            "output_tap",
+                            route.kind as u8,
+                            route.number,
+                        ))
+                        .width(170.0)
+                        .selected_text(output_tap_name(route.tap))
+                        .show_ui(ui, |ui| {
+                            for tap in 0..=8 {
+                                ui.selectable_value(&mut route.tap, tap, output_tap_name(tap));
+                            }
+                        });
+                        if before_tap != route.tap {
+                            changed_tap = Some(route.tap);
+                        }
+
+                        let before_invert = route.invert;
+                        ui.checkbox(&mut route.invert, "Invertir");
+                        if before_invert != route.invert {
+                            changed_invert = Some(route.invert);
+                        }
+                    });
+                });
+            });
+            if let Some(source) = changed_source {
+                let _ =
+                    command_sender.send(Command::Send(route.source_path(), OscValue::Int(source)));
+            }
+            if let Some(tap) = changed_tap {
+                let _ = command_sender.send(Command::Send(route.tap_path(), OscValue::Int(tap)));
+            }
+            if let Some(invert) = changed_invert {
+                let _ = command_sender.send(Command::Send(
+                    route.invert_path(),
+                    OscValue::Int(i32::from(invert)),
+                ));
+            }
+        }
+    }
+
+    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, send_mode: bool) {
+        let settings = self.settings;
+        let strip_width = settings.channel_width.clamp(60.0, 120.0);
+        let send_bus = self.send_bus;
+        let strip_count = self.strips.len();
+        let last_index = if send_mode {
+            strip_count + index
+        } else {
+            index
+        };
+        let Some(last_send) = self.last_fader_send.get_mut(last_index) else {
+            return;
+        };
+        let strips = if send_mode {
+            &mut self.send_strips
+        } else {
+            &mut self.strips
+        };
+        let Some(channel) = strips.get_mut(index) else {
+            return;
+        };
         let name = if channel.name.trim().is_empty() {
-            format!("CH {number:02}")
+            channel.short_label()
         } else {
             channel.name.clone()
         };
+        let short_label = channel.short_label();
         let connected = self.online;
         let compact = strip_width < 68.0;
-        let meter_height = (ui.ctx().content_rect().height() - 390.0).clamp(150.0, 235.0);
+        let max_height = (ui.ctx().content_rect().height() - 330.0).max(150.0);
+        let meter_height = settings.fader_height.min(max_height).clamp(150.0, 360.0);
+        let fader_width = settings.fader_width.min(strip_width - 40.0).max(16.0);
+        let button_height = settings.button_height.clamp(40.0, 72.0);
+        let fader_path = channel.fader_path();
+        let on_path = channel.on_path();
+        let solo_path = channel.solo_path();
         let card = glass_frame(14, Color32::from_rgba_premultiplied(249, 252, 253, 248));
         let command_sender = self.commands.clone();
-        let last_send = &mut self.last_fader_send[index];
         card.show(ui, |ui| {
             ui.set_min_width(strip_width);
             ui.set_max_width(strip_width);
-            ui.set_min_height(meter_height + 145.0);
+            ui.set_min_height(meter_height + button_height * 2.0 + 100.0);
             ui.vertical_centered(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("CH {number:02}"))
+                        RichText::new(short_label)
                             .size(if compact { 9.0 } else { 11.0 })
                             .color(Color32::from_rgb(72, 91, 101)),
                     );
@@ -524,7 +1135,6 @@ impl X32App {
                         };
                         painter.rect_filled(fill_rect, 2.0, color);
                     }
-                    let fader_width = if compact { strip_width - 36.0 } else { 34.0 };
                     ui.add_sized(
                         [fader_width, meter_height],
                         egui::Slider::new(&mut channel.fader, 0.0..=1.0)
@@ -539,14 +1149,14 @@ impl X32App {
                 {
                     *last_send = Instant::now();
                     let _ = command_sender.send(Command::Send(
-                        format!("/ch/{number:02}/mix/fader"),
+                        fader_path.clone(),
                         OscValue::Float(channel.fader),
                     ));
                 }
                 ui.label(
                     RichText::new(
                         fader_db(channel.fader)
-                            .map(|db| format!("{db:+.1}"))
+                            .map(|db| format!("{db:+.1} dB"))
                             .unwrap_or_else(|| "−∞".into()),
                     )
                     .monospace()
@@ -554,11 +1164,26 @@ impl X32App {
                     .color(Color32::from_rgb(49, 67, 75)),
                 );
                 ui.add_space(7.0);
-                let mute_text = if channel.on { "MUTE" } else { "MUTED" };
-                let mute_fill = if channel.on {
-                    Color32::from_rgb(223, 232, 235)
+                let mute_text = if send_mode {
+                    if channel.on { "SEND" } else { "SEND OFF" }
+                } else if compact {
+                    if channel.on { "M" } else { "M!" }
+                } else if channel.on {
+                    "MUTE"
                 } else {
+                    "MUTED"
+                };
+                let mute_fill = if send_mode && channel.on {
+                    Color32::from_rgb(0, 139, 107)
+                } else if !send_mode && !channel.on {
                     Color32::from_rgb(177, 45, 54)
+                } else {
+                    Color32::from_rgb(223, 232, 235)
+                };
+                let mute_text_color = if (send_mode && channel.on) || (!send_mode && !channel.on) {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(36, 57, 64)
                 };
                 if ui
                     .add_enabled(
@@ -569,24 +1194,24 @@ impl X32App {
                             } else {
                                 mute_text
                             })
-                            .size(12.0)
+                            .size(11.0)
                             .strong()
-                            .color(if channel.on {
-                                Color32::from_rgb(36, 57, 64)
-                            } else {
-                                Color32::WHITE
-                            }),
+                            .color(mute_text_color),
                         )
                         .fill(mute_fill)
                         .corner_radius(7)
-                        .min_size(Vec2::new(strip_width - 20.0, 40.0)),
+                        .min_size(Vec2::new(strip_width - 20.0, button_height)),
                     )
-                    .on_hover_text("Silenciar o activar este canal")
+                    .on_hover_text(if send_mode {
+                        format!("Activar o desactivar el envío al bus {send_bus:02}")
+                    } else {
+                        "Silenciar o activar este canal".into()
+                    })
                     .clicked()
                 {
                     channel.on = !channel.on;
                     let _ = command_sender.send(Command::Send(
-                        format!("/ch/{number:02}/mix/on"),
+                        on_path.clone(),
                         OscValue::Int(if channel.on { 1 } else { 0 }),
                     ));
                 }
@@ -595,27 +1220,29 @@ impl X32App {
                 } else {
                     Color32::from_rgb(223, 232, 235)
                 };
-                if ui
-                    .add_enabled(
-                        connected,
-                        egui::Button::new(
-                            RichText::new(if compact { "S" } else { "SOLO" })
-                                .size(12.0)
-                                .strong()
-                                .color(Color32::from_rgb(36, 57, 64)),
+                if let Some(solo_path) = solo_path {
+                    if ui
+                        .add_enabled(
+                            connected,
+                            egui::Button::new(
+                                RichText::new(if compact { "S" } else { "SOLO" })
+                                    .size(12.0)
+                                    .strong()
+                                    .color(Color32::from_rgb(36, 57, 64)),
+                            )
+                            .fill(solo_fill)
+                            .corner_radius(7)
+                            .min_size(Vec2::new(strip_width - 20.0, button_height)),
                         )
-                        .fill(solo_fill)
-                        .corner_radius(7)
-                        .min_size(Vec2::new(strip_width - 20.0, 40.0)),
-                    )
-                    .on_hover_text("Activar o quitar solo en este canal")
-                    .clicked()
-                {
-                    channel.solo = !channel.solo;
-                    let _ = command_sender.send(Command::Send(
-                        format!("/-stat/solosw/{number:02}"),
-                        OscValue::Int(if channel.solo { 1 } else { 0 }),
-                    ));
+                        .on_hover_text("Activar o quitar solo en este canal")
+                        .clicked()
+                    {
+                        channel.solo = !channel.solo;
+                        let _ = command_sender.send(Command::Send(
+                            solo_path,
+                            OscValue::Int(if channel.solo { 1 } else { 0 }),
+                        ));
+                    }
                 }
             });
         });
@@ -789,40 +1416,98 @@ impl eframe::App for X32App {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("MEZCLA EN DIRECTO").size(12.0).strong().color(ACCENT));
-                    ui.heading(RichText::new("Canales de entrada").size(27.0).strong().color(Color32::from_rgb(27, 44, 51)));
+                    ui.heading(RichText::new(self.layer.label()).size(27.0).strong().color(Color32::from_rgb(27, 44, 51)));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let received = self.channels.iter().filter(|channel| channel.seen).count();
-                    let meters = self.channels.iter().filter(|channel| channel.meter_seen).count();
-                    ui.label(RichText::new(format!("ESTADO · {received}/32 CANALES · {meters}/32 MEDIDORES")).size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    let received = self.strips.iter().filter(|strip| strip.seen).count();
+                    let meters = self.strips.iter().filter(|strip| strip.meter_seen).count();
+                    ui.label(RichText::new(format!("ESTADO · {received}/{} CONTROLES · {meters} MEDIDORES", self.strips.len())).size(12.0).color(Color32::from_rgb(66, 87, 96)));
                 });
             });
             ui.add_space(15.0);
             ui.horizontal_wrapped(|ui| {
-                for (bank, label) in [(0, "ENTRADAS 1-16"), (1, "ENTRADAS 17-32"), (2, "VISTA GENERAL 1-32")] {
-                    let selected = self.bank == bank;
+                for layer in LAYERS {
+                    let selected = self.layer == layer;
                     let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
                     let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
-                    let width = if bank == 2 { 200.0 } else { 162.0 };
-                    if ui.add_sized([width, 44.0], egui::Button::new(RichText::new(label).size(13.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
-                        self.bank = bank;
+                    let label = layer.label();
+                    let width = if label.len() > 10 { 154.0 } else { 126.0 };
+                    if ui.add_sized([width, 44.0], egui::Button::new(RichText::new(label).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
+                        self.layer = layer;
                     }
                 }
                 ui.add_space(10.0);
-                ui.label(RichText::new("Nombres, faders, silencios y solos sincronizados con la mesa.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                if ui.add_sized([130.0, 44.0], egui::Button::new(RichText::new("APARIENCIA").size(12.0).strong()).corner_radius(9)).clicked() {
+                    self.settings_open = !self.settings_open;
+                }
             });
             ui.add_space(12.0);
 
-            let range = if self.bank == 2 { 0..CHANNELS } else { self.bank * 16..self.bank * 16 + 16 };
-            let strip_width = ((ui.available_width() - 15.0 * 4.0) / 16.0).clamp(60.0, 82.0);
-            egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    for index in range {
-                        self.channel_strip(ui, index, strip_width);
+            if self.settings_open {
+                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                    ui.label(RichText::new("TAMAÑOS DE INTERFAZ").size(14.0).strong().color(ACCENT));
+                    let before = self.settings;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
+                        ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
+                        ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
+                        ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
+                    });
+                    if (before.button_height - self.settings.button_height).abs() > 0.1
+                        || (before.fader_width - self.settings.fader_width).abs() > 0.1
+                        || (before.fader_height - self.settings.fader_height).abs() > 0.1
+                        || (before.channel_width - self.settings.channel_width).abs() > 0.1
+                    {
+                        save_ui_settings(self.settings);
                     }
                 });
-            });
+                ui.add_space(10.0);
+            }
+
+            if self.layer == Layer::Buses {
+                ui.horizontal_wrapped(|ui| {
+                    let selected_fill = if self.sends_on_fader { Color32::from_rgb(252, 254, 255) } else { ACCENT };
+                    if ui.add_sized([160.0, 44.0], egui::Button::new("MASTERS DE BUS").fill(selected_fill).corner_radius(8)).clicked() {
+                        self.sends_on_fader = false;
+                    }
+                    let send_fill = if self.sends_on_fader { ACCENT } else { Color32::from_rgb(252, 254, 255) };
+                    if ui.add_sized([180.0, 44.0], egui::Button::new("ENVÍOS / IEM").fill(send_fill).corner_radius(8)).clicked() {
+                        self.sends_on_fader = true;
+                        for strip in &mut self.send_strips { strip.send_target = Some(self.send_bus); }
+                        let _ = self.commands.send(Command::RequestBusSends(self.send_bus));
+                    }
+                    if self.sends_on_fader {
+                        let old_bus = self.send_bus;
+                        egui::ComboBox::from_id_salt("bus_send_target")
+                            .selected_text(format!("Bus {:02}", self.send_bus))
+                            .show_ui(ui, |ui| {
+                                for bus in 1..=BUSES {
+                                    ui.selectable_value(&mut self.send_bus, bus, format!("Bus {bus:02}"));
+                                }
+                            });
+                        if old_bus != self.send_bus {
+                            for strip in &mut self.send_strips { strip.send_target = Some(self.send_bus); }
+                            let _ = self.commands.send(Command::RequestBusSends(self.send_bus));
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+            }
+
+            if matches!(self.layer, Layer::Ultranet | Layer::XlrOut | Layer::AuxOut) {
+                self.output_routes_ui(ui);
+            } else {
+                let send_mode = self.layer == Layer::Buses && self.sends_on_fader;
+                let range = if send_mode { 0..CHANNELS } else { self.layer.range() };
+                egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        for index in range {
+                            self.channel_strip(ui, index, send_mode);
+                        }
+                    });
+                });
+            }
 
             ui.add_space(12.0);
             glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {

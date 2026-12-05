@@ -2,13 +2,17 @@
 
 Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa Behringer X32 mediante OSC/UDP. No es un producto oficial de Behringer.
 
-## Funciones actuales
+## Funciones incluidas
 
-- Vista de canales 1–16, 17–32 y vista general 1–32.
-- Faders con lectura en dB y medidores de señal recibidos de la mesa.
-- Controles de mute y solo por canal.
-- Interfaz clara, adaptable al tamaño de la ventana y con botones grandes.
+- Canales de entrada, entradas auxiliares, retornos de efectos, buses, DCA, matriz y salidas principales.
+- En buses, modo de envíos desde los 32 canales para preparar mezclas de monitores.
+- Vistas de ruteo para las 16 salidas Ultranet P16, las 8 salidas XLR y las 6 salidas Aux Out, con fuente, punto de toma y polaridad.
+- Faders, mute, solo y medidores OSC en las vistas de mezcla.
+- Ajustes de ancho de pista, ancho y alto de fader y alto de botones. Se guardan en el perfil local de Windows.
+- Interfaz clara, adaptable a la ventana y desplazable horizontalmente para pantallas estrechas.
 - Sincronización OSC periódica.
+
+Las vistas XLR, Aux Out y Ultranet configuran el ruteo de las salidas físicas; el nivel se controla desde el bus, matriz o canal que alimenta cada salida.
 
 ## Conexión
 
@@ -17,7 +21,7 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 3. La IP inicial es `192.168.1.113` y el puerto OSC es `10023`.
 4. Pulsa **Conectar**.
 
-Al conectar, la app solicita el estado de canales y activa la suscripción de medidores. Consultar el estado no cambia la mezcla. Al mover un fader o pulsar Mute/Solo sí se envía el cambio a la mesa.
+Al conectar, la app solicita el estado de las secciones y activa la suscripción de medidores. Consultar el estado no cambia la mezcla. Al mover un fader, cambiar un envío, pulsar Mute/Solo o editar un ruteo sí se envía el cambio a la mesa.
 
 ## Compilar
 
