@@ -1,0 +1,32 @@
+name: Compilar y publicar Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Compilar para Windows y adjuntar el ejecutable
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar Rust estable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compilar version optimizada
+        run: cargo build --release --locked
+
+      - name: Crear Release y adjuntar el ejecutable
+        uses: softprops/action-gh-release@v2
+        with:
+          name: X32 Control Desk ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: target/release/x32-control-desk.exe
