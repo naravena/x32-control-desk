@@ -8,6 +8,8 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - En buses, modo de envíos desde los 32 canales para preparar mezclas de monitores.
 - Vistas de ruteo para las 16 salidas Ultranet P16, las 8 salidas XLR y las 6 salidas Aux Out, con fuente, punto de toma y polaridad.
 - Faders, mute, solo y medidores OSC en las vistas de mezcla.
+- Ecualizador por canal para las 32 entradas: filtro pasa altos y cuatro bandas con tipo, frecuencia, ganancia y Q.
+- Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
 - Ajustes de ancho de pista, ancho y alto de fader y alto de botones. Se guardan en el perfil local de Windows.
 - Interfaz clara, adaptable a la ventana y desplazable horizontalmente para pantallas estrechas.
 - Sincronización OSC periódica.
