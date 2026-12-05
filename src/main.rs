@@ -15,6 +15,7 @@ enum OscValue {
     Int(i32),
     Float(f32),
     String(String),
+    Meters(Vec<f32>),
 }
 
 #[derive(Debug)]
@@ -38,6 +39,8 @@ struct Channel {
     on: bool,
     solo: bool,
     seen: bool,
+    meter: f32,
+    meter_seen: bool,
 }
 
 impl Channel {
@@ -49,6 +52,8 @@ impl Channel {
             on: true,
             solo: false,
             seen: false,
+            meter: 0.0,
+            meter_seen: false,
         }
     }
 }
@@ -61,25 +66,43 @@ fn osc_string(text: &str, output: &mut Vec<u8>) {
     }
 }
 
-fn encode_osc(address: &str, value: Option<OscValue>) -> Vec<u8> {
+fn encode_osc_args(address: &str, values: &[OscValue]) -> Vec<u8> {
     let mut packet = Vec::with_capacity(64);
     osc_string(address, &mut packet);
-    match value {
-        None => osc_string(",", &mut packet),
-        Some(OscValue::Int(number)) => {
-            osc_string(",i", &mut packet);
-            packet.extend_from_slice(&number.to_be_bytes());
-        }
-        Some(OscValue::Float(number)) => {
-            osc_string(",f", &mut packet);
-            packet.extend_from_slice(&number.to_be_bytes());
-        }
-        Some(OscValue::String(text)) => {
-            osc_string(",s", &mut packet);
-            osc_string(&text, &mut packet);
+    let mut tags = String::from(",");
+    for value in values {
+        tags.push(match value {
+            OscValue::Int(_) => 'i',
+            OscValue::Float(_) => 'f',
+            OscValue::String(_) => 's',
+            OscValue::Meters(_) => 'b',
+        });
+    }
+    osc_string(&tags, &mut packet);
+    for value in values {
+        match value {
+            OscValue::Int(number) => packet.extend_from_slice(&number.to_be_bytes()),
+            OscValue::Float(number) => packet.extend_from_slice(&number.to_be_bytes()),
+            OscValue::String(text) => osc_string(text, &mut packet),
+            OscValue::Meters(values) => {
+                let mut blob = Vec::with_capacity(4 + values.len() * 4);
+                blob.extend_from_slice(&(values.len() as u32).to_le_bytes());
+                for value in values {
+                    blob.extend_from_slice(&value.to_le_bytes());
+                }
+                packet.extend_from_slice(&(blob.len() as u32).to_be_bytes());
+                packet.extend_from_slice(&blob);
+                while packet.len() % 4 != 0 {
+                    packet.push(0);
+                }
+            }
         }
     }
     packet
+}
+
+fn encode_osc(address: &str, value: Option<OscValue>) -> Vec<u8> {
+    encode_osc_args(address, &value.into_iter().collect::<Vec<_>>())
 }
 
 fn read_osc_string(packet: &[u8], offset: &mut usize) -> Option<String> {
@@ -108,6 +131,23 @@ fn decode_osc(packet: &[u8]) -> Option<(String, OscValue)> {
             packet[offset..offset + 4].try_into().ok()?,
         )),
         's' => OscValue::String(read_osc_string(packet, &mut offset)?),
+        'b' if offset + 4 <= packet.len() => {
+            let length = u32::from_be_bytes(packet[offset..offset + 4].try_into().ok()?) as usize;
+            offset += 4;
+            let blob = packet.get(offset..offset.checked_add(length)?)?;
+            if blob.len() < 4 {
+                return None;
+            }
+            let count = u32::from_le_bytes(blob[0..4].try_into().ok()?) as usize;
+            if count > (blob.len() - 4) / 4 {
+                return None;
+            }
+            let mut values = Vec::with_capacity(count);
+            for chunk in blob[4..4 + count * 4].chunks_exact(4) {
+                values.push(f32::from_le_bytes(chunk.try_into().ok()?));
+            }
+            OscValue::Meters(values)
+        }
         'T' => OscValue::Int(1),
         'F' => OscValue::Int(0),
         _ => return None,
@@ -117,6 +157,14 @@ fn decode_osc(packet: &[u8]) -> Option<(String, OscValue)> {
 
 fn send_packet(socket: &UdpSocket, mixer: SocketAddr, address: &str, value: Option<OscValue>) {
     let _ = socket.send_to(&encode_osc(address, value), mixer);
+}
+
+fn send_meter_subscription(socket: &UdpSocket, mixer: SocketAddr) {
+    let packet = encode_osc_args(
+        "/meters",
+        &[OscValue::String("/meters/1".into()), OscValue::Int(2)],
+    );
+    let _ = socket.send_to(&packet, mixer);
 }
 
 fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
@@ -136,6 +184,7 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
     for path in ["/info", "/status", "/ch/01/mix/fader"] {
         send_packet(&socket, mixer, path, None);
     }
+    send_meter_subscription(&socket, mixer);
     let until = Instant::now() + Duration::from_secs(3);
     let mut buffer = [0_u8; 2048];
     let mut replies = 0;
@@ -143,7 +192,14 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
         match socket.recv_from(&mut buffer) {
             Ok((length, sender)) => {
                 if let Some((path, value)) = decode_osc(&buffer[..length]) {
-                    println!("Respuesta de {sender}: {path} = {value:?}");
+                    match &value {
+                        OscValue::Meters(levels) => println!(
+                            "Respuesta de {sender}: {path} = {} valores de medidor (CH1..3: {:?})",
+                            levels.len(),
+                            levels.iter().take(3).collect::<Vec<_>>()
+                        ),
+                        _ => println!("Respuesta de {sender}: {path} = {value:?}"),
+                    }
                     replies += 1;
                 }
             }
@@ -159,9 +215,7 @@ fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
     }
 }
 
-fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
-    send_packet(socket, mixer, "/xremote", None);
-    let _ = events.send(Event::Status("Consultando canales…".into(), false));
+fn request_channel_state(socket: &UdpSocket, mixer: SocketAddr) {
     for channel in 1..=CHANNELS {
         let n = format!("{channel:02}");
         for path in [
@@ -176,10 +230,22 @@ fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<
     }
 }
 
+fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
+    send_packet(socket, mixer, "/xremote", None);
+    request_channel_state(socket, mixer);
+    send_meter_subscription(socket, mixer);
+    let _ = events.send(Event::Status(
+        "Sincronizando canales y medidores…".into(),
+        false,
+    ));
+}
+
 fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
     let mut socket: Option<UdpSocket> = None;
     let mut mixer: Option<SocketAddr> = None;
     let mut last_heartbeat = Instant::now();
+    let mut last_meter_subscribe = Instant::now();
+    let mut last_full_sync = Instant::now();
     let mut waiting_since: Option<Instant> = None;
     let mut last_response: Option<Instant> = None;
     let mut buffer = [0_u8; 2048];
@@ -197,6 +263,8 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                         socket = Some(new_socket);
                         mixer = Some(address);
                         last_heartbeat = Instant::now();
+                        last_meter_subscribe = Instant::now();
+                        last_full_sync = Instant::now();
                         waiting_since = Some(Instant::now());
                         last_response = None;
                         if let Some(sock) = socket.as_ref() {
@@ -258,6 +326,14 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                 send_packet(sock, address, "/xremote", None);
                 last_heartbeat = Instant::now();
             }
+            if last_meter_subscribe.elapsed() >= Duration::from_secs(8) {
+                send_meter_subscription(sock, address);
+                last_meter_subscribe = Instant::now();
+            }
+            if last_full_sync.elapsed() >= Duration::from_secs(30) {
+                request_channel_state(sock, address);
+                last_full_sync = Instant::now();
+            }
             if waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(4)) {
                 waiting_since = None;
                 let _ = events.send(Event::Status(
@@ -316,6 +392,17 @@ impl X32App {
     }
 
     fn apply_message(&mut self, path: &str, value: OscValue) {
+        if path == "/meters/1" {
+            if let OscValue::Meters(values) = value {
+                for (index, level) in values.iter().take(CHANNELS).enumerate() {
+                    if let Some(channel) = self.channels.get_mut(index) {
+                        channel.meter = level.max(0.0);
+                        channel.meter_seen = true;
+                    }
+                }
+            }
+            return;
+        }
         if let Some(rest) = path.strip_prefix("/ch/") {
             let mut pieces = rest.split('/');
             if let (Some(number), Some(section), Some(parameter)) =
@@ -359,7 +446,7 @@ impl X32App {
         self.status = "Abriendo conexión OSC…".into();
     }
 
-    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize) {
+    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, compact: bool) {
         let channel = &mut self.channels[index];
         let number = channel.number;
         let name = if channel.name.trim().is_empty() {
@@ -368,18 +455,19 @@ impl X32App {
             channel.name.clone()
         };
         let connected = self.online;
+        let strip_width = if compact { 44.0 } else { 77.0 };
         let card = glass_frame(14, Color32::from_rgba_premultiplied(25, 39, 49, 226));
         let command_sender = self.commands.clone();
         let last_send = &mut self.last_fader_send[index];
         card.show(ui, |ui| {
-            ui.set_min_width(77.0);
-            ui.set_max_width(77.0);
-            ui.set_min_height(360.0);
+            ui.set_min_width(strip_width);
+            ui.set_max_width(strip_width);
+            ui.set_min_height(365.0);
             ui.vertical_centered(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!("CH {number:02}"))
-                            .size(10.0)
+                            .size(if compact { 8.0 } else { 10.0 })
                             .color(Color32::from_rgb(177, 198, 208)),
                     );
                     let led = if channel.seen {
@@ -387,7 +475,7 @@ impl X32App {
                     } else {
                         Color32::from_rgb(73, 90, 99)
                     };
-                    ui.add_space(16.0);
+                    ui.add_space(if compact { 2.0 } else { 16.0 });
                     ui.painter().circle_filled(
                         ui.cursor().left_top() + Vec2::new(0.0, 6.0),
                         3.2,
@@ -396,22 +484,55 @@ impl X32App {
                 });
                 ui.add_space(8.0);
                 ui.label(
-                    RichText::new(name)
-                        .size(11.0)
-                        .strong()
-                        .color(Color32::WHITE),
+                    RichText::new(if compact {
+                        name.chars().take(5).collect::<String>()
+                    } else {
+                        name.clone()
+                    })
+                    .size(if compact { 9.0 } else { 11.0 })
+                    .strong()
+                    .color(Color32::WHITE),
                 );
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(5.0);
                 let old_fader = channel.fader;
-                ui.add_sized(
-                    [34.0, 221.0],
-                    egui::Slider::new(&mut channel.fader, 0.0..=1.0)
-                        .vertical()
-                        .show_value(false)
-                        .trailing_fill(true),
-                );
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = if compact { 2.0 } else { 8.0 };
+                    let meter_width = if compact { 4.0 } else { 7.0 };
+                    let meter_height = 221.0;
+                    let (meter_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(meter_width, meter_height),
+                        egui::Sense::hover(),
+                    );
+                    let painter = ui.painter();
+                    painter.rect_filled(meter_rect, 2.0, Color32::from_rgb(13, 23, 28));
+                    let fraction = meter_fraction(channel.meter);
+                    if fraction > 0.0 {
+                        let fill_height = meter_rect.height() * fraction;
+                        let fill_rect = egui::Rect::from_min_max(
+                            egui::pos2(meter_rect.left(), meter_rect.bottom() - fill_height),
+                            meter_rect.right_bottom(),
+                        );
+                        let db = meter_db(channel.meter).unwrap_or(-60.0);
+                        let color = if db >= 0.0 {
+                            Color32::from_rgb(239, 79, 91)
+                        } else if db >= -6.0 {
+                            Color32::from_rgb(248, 180, 62)
+                        } else {
+                            Color32::from_rgb(71, 215, 164)
+                        };
+                        painter.rect_filled(fill_rect, 2.0, color);
+                    }
+                    let fader_width = if compact { 18.0 } else { 34.0 };
+                    ui.add_sized(
+                        [fader_width, meter_height],
+                        egui::Slider::new(&mut channel.fader, 0.0..=1.0)
+                            .vertical()
+                            .show_value(false)
+                            .trailing_fill(true),
+                    );
+                });
                 if connected
                     && (channel.fader - old_fader).abs() > 0.0005
                     && last_send.elapsed() >= Duration::from_millis(18)
@@ -423,10 +544,14 @@ impl X32App {
                     ));
                 }
                 ui.label(
-                    RichText::new(format!("{:>3}%", (channel.fader * 100.0).round() as i32))
-                        .monospace()
-                        .size(10.0)
-                        .color(Color32::from_rgb(193, 211, 216)),
+                    RichText::new(
+                        fader_db(channel.fader)
+                            .map(|db| format!("{db:+.1}"))
+                            .unwrap_or_else(|| "−∞".into()),
+                    )
+                    .monospace()
+                    .size(if compact { 9.0 } else { 10.0 })
+                    .color(Color32::from_rgb(193, 211, 216)),
                 );
                 ui.add_space(7.0);
                 let mute_text = if channel.on { "MUTE" } else { "MUTED" };
@@ -438,9 +563,17 @@ impl X32App {
                 if ui
                     .add_enabled(
                         connected,
-                        egui::Button::new(RichText::new(mute_text).size(9.0).strong())
-                            .fill(mute_fill)
-                            .corner_radius(6),
+                        egui::Button::new(
+                            RichText::new(if compact {
+                                if channel.on { "M" } else { "M!" }
+                            } else {
+                                mute_text
+                            })
+                            .size(if compact { 8.0 } else { 9.0 })
+                            .strong(),
+                        )
+                        .fill(mute_fill)
+                        .corner_radius(6),
                     )
                     .clicked()
                 {
@@ -458,9 +591,13 @@ impl X32App {
                 if ui
                     .add_enabled(
                         connected,
-                        egui::Button::new(RichText::new("SOLO").size(9.0).strong())
-                            .fill(solo_fill)
-                            .corner_radius(6),
+                        egui::Button::new(
+                            RichText::new(if compact { "S" } else { "SOLO" })
+                                .size(if compact { 8.0 } else { 9.0 })
+                                .strong(),
+                        )
+                        .fill(solo_fill)
+                        .corner_radius(6),
                     )
                     .clicked()
                 {
@@ -473,6 +610,34 @@ impl X32App {
             });
         });
     }
+}
+
+fn fader_db(value: f32) -> Option<f32> {
+    if value <= 0.0 {
+        None
+    } else if value < 0.0625 {
+        Some(value * 480.0 - 90.0)
+    } else if value < 0.25 {
+        Some(value * 160.0 - 70.0)
+    } else if value < 0.5 {
+        Some(value * 80.0 - 50.0)
+    } else {
+        Some(value * 40.0 - 30.0)
+    }
+}
+
+fn meter_db(value: f32) -> Option<f32> {
+    if value <= 0.0 {
+        None
+    } else {
+        Some(20.0 * value.log10())
+    }
+}
+
+fn meter_fraction(value: f32) -> f32 {
+    meter_db(value)
+        .map(|db| ((db + 60.0) / 60.0).clamp(0.0, 1.0))
+        .unwrap_or(0.0)
 }
 
 fn glass_frame(radius: u8, fill: Color32) -> Frame {
@@ -607,12 +772,13 @@ impl eframe::App for X32App {
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let received = self.channels.iter().filter(|channel| channel.seen).count();
-                    ui.label(RichText::new(format!("ESTADO · {received}/32 CANALES RECIBIDOS")).size(10.0).color(Color32::from_rgb(151, 174, 182)));
+                    let meters = self.channels.iter().filter(|channel| channel.meter_seen).count();
+                    ui.label(RichText::new(format!("ESTADO · {received}/32 CANALES · {meters}/32 MEDIDORES")).size(10.0).color(Color32::from_rgb(151, 174, 182)));
                 });
             });
             ui.add_space(15.0);
             ui.horizontal(|ui| {
-                for (bank, label) in [(0, "ENTRADAS 1–16"), (1, "ENTRADAS 17–32")] {
+                for (bank, label) in [(0, "ENTRADAS 1-16"), (1, "ENTRADAS 17-32"), (2, "VISTA GENERAL 1-32")] {
                     let selected = self.bank == bank;
                     let fill = if selected { Color32::from_rgb(32, 113, 114) } else { Color32::from_rgba_premultiplied(29, 42, 50, 210) };
                     if ui.add(egui::Button::new(RichText::new(label).size(11.0).strong()).fill(fill).corner_radius(8)).clicked() {
@@ -624,12 +790,13 @@ impl eframe::App for X32App {
             });
             ui.add_space(12.0);
 
-            let range = self.bank * 16..self.bank * 16 + 16;
+            let range = if self.bank == 2 { 0..CHANNELS } else { self.bank * 16..self.bank * 16 + 16 };
+            let compact = self.bank == 2;
             egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 9.0;
+                    ui.spacing_mut().item_spacing.x = if compact { 4.0 } else { 9.0 };
                     for index in range {
-                        self.channel_strip(ui, index);
+                        self.channel_strip(ui, index, compact);
                     }
                 });
             });
