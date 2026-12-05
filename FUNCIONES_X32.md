@@ -7,10 +7,10 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Conexion | Parcial | Conexion OSC/UDP a una mesa por IP; funciona sobre la red local cableada o Wi-Fi. Sin lista de varias mesas ni sincronizacion completa de shows PC↔mesa. |
 | Trabajo offline | Parcial | Se pueden preparar controles de canal y guardar presets locales. Aun no hay editor offline completo de escenas con todos los parametros. |
 | Canales: mezcla | Implementado | Fader, mute, solo, medidor; envios a buses en modo sends-on-fader; panorama. |
-| Canales: procesado | Implementado | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ; presets de EQ y presets locales del procesado de canal. |
+| Canales: procesado | Implementado | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ; curva visual orientativa con puntos arrastrables, controles de banda y presets locales del procesado de canal. |
 | Canales: identidad y fuente | Parcial | Se muestra el nombre leido. Falta editar nombre, color/icono y asignar fuentes de entrada de todas las interfaces. |
 | Grupos | Parcial | Asignacion de canal a 8 DCA y 6 mute groups, y botones de mute group. Falta editar grupos desde una vista de asignaciones y probar el ciclo real en la mesa. |
-| Buses y monitores | Parcial | 16 masters, envios desde canales y EQ de seis bandas en cada bus. Falta dinamica del bus, modo mono/estereo, panorama y otras opciones de bus. |
+| Buses y monitores | Parcial | 16 masters, envios desde canales y EQ de seis bandas en cada bus con curva visual y edicion directa de bandas. Falta dinamica del bus, modo mono/estereo, panorama y otras opciones de bus. |
 | Main y matrices | Parcial | Niveles y mute/solo de Main LR, Mono/C y matrices. Falta procesado detallado y asignacion completa de fuentes. |
 | Efectos | Parcial | Se muestran y controlan los retornos FX. Falta configurar los ocho slots, algoritmos, parametros, inserciones y libreria de efectos. |
 | Routing | Parcial | Ruteo de XLR, Aux Out y Ultranet P16. Falta routing completo de entradas, AES50, tarjeta USB/expansion, bancos y presets de routing. |
@@ -25,7 +25,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 
 ## Nota sobre el EQ
 
-En los canales de entrada, el protocolo X32 expone cuatro bandas de EQ parametrico y el filtro pasa altos; los buses exponen seis bandas. Por eso la vista de canal tiene cuatro bandas y la vista de bus tiene seis. La app etiqueta sus presets como puntos de partida: cada ajuste debe escucharse y adaptarse a la fuente, microfono y sala.
+En los canales de entrada, el protocolo X32 expone cuatro bandas de EQ parametrico y el filtro pasa altos; los buses exponen seis bandas. Por eso la vista de canal tiene cuatro bandas y la vista de bus tiene seis. La curva es una estimacion visual de los parametros de frecuencia, ganancia, Q y tipo de filtro; OSC no entrega audio para medir la respuesta real del DSP de la mesa. Los presets son puntos de partida y cada ajuste debe escucharse y adaptarse a la fuente, microfono y sala.
 
 ## Siguiente orden de implementacion
 

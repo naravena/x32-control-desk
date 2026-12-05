@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
+use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::PathBuf;
@@ -1397,6 +1397,166 @@ fn eq_band_type_name(kind: i32) -> &'static str {
     }
 }
 
+#[derive(Clone, Copy)]
+enum EqGraphEdit {
+    Band { index: usize, frequency: f32, gain: f32 },
+    Hpf { frequency: f32 },
+}
+
+fn eq_x(frequency: f32, rect: egui::Rect) -> f32 {
+    let t = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+    rect.left() + t * rect.width()
+}
+
+fn eq_y(gain: f32, rect: egui::Rect) -> f32 {
+    rect.center().y - gain.clamp(-18.0, 18.0) / 36.0 * rect.height()
+}
+
+fn eq_graph_gain_at(frequency: f32, bands: &[EqBand], hpf: Option<f32>) -> f32 {
+    let mut gain = 0.0;
+    if let Some(cutoff) = hpf {
+        gain += -10.0 * (1.0 + (cutoff / frequency.max(1.0)).powi(2)).log10();
+    }
+    for band in bands.iter().filter(|band| band.on) {
+        let center = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+        let band_gain = eq_gain_from_raw(band.gain);
+        if band.kind == 0 {
+            gain += -10.0 * (1.0 + (center / frequency.max(1.0)).powi(2)).log10();
+            continue;
+        }
+        if band.kind == 5 {
+            gain += -10.0 * (1.0 + (frequency / center.max(1.0)).powi(2)).log10();
+            continue;
+        }
+        let octaves = (frequency / center.max(1.0)).log2();
+        let width = (0.72 / eq_q_from_raw(band.q).sqrt()).clamp(0.10, 1.25);
+        let shape = (-0.5 * (octaves / width).powi(2)).exp();
+        let contribution = match band.kind {
+            1 => band_gain * (1.0 / (1.0 + (frequency / center.max(1.0)).powf(2.5))),
+            4 => band_gain * (1.0 / (1.0 + (center / frequency.max(1.0)).powf(2.5))),
+            _ => band_gain * shape,
+        };
+        gain += contribution;
+    }
+    gain.clamp(-24.0, 24.0)
+}
+
+fn draw_eq_graph(
+    ui: &mut egui::Ui,
+    bands: &[EqBand],
+    hpf: Option<f32>,
+    selected_band: usize,
+    enabled: bool,
+) -> (Option<EqGraphEdit>, Option<usize>) {
+    let width = ui.available_width().max(420.0);
+    let (outer, response) = ui.allocate_exact_size(
+        Vec2::new(width, 258.0),
+        egui::Sense::click_and_drag(),
+    );
+    let painter = ui.painter_at(outer);
+    painter.rect_filled(outer, 9.0, Color32::from_rgb(18, 30, 38));
+    let plot = egui::Rect::from_min_max(
+        outer.min + Vec2::new(44.0, 12.0),
+        outer.max - Vec2::new(12.0, 28.0),
+    );
+    let grid = Color32::from_rgb(53, 71, 79);
+    let labels = Color32::from_rgb(188, 203, 208);
+    let freq_ticks = [20.0, 50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0];
+    for db in [-18.0_f32, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0] {
+        let y = eq_y(db, plot);
+        painter.line_segment(
+            [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
+            Stroke::new(if db == 0.0 { 1.5 } else { 0.8 }, if db == 0.0 { Color32::from_rgb(129, 158, 165) } else { grid }),
+        );
+        painter.text(
+            egui::pos2(outer.left() + 5.0, y),
+            Align2::LEFT_CENTER,
+            format!("{db:+.0}"),
+            egui::FontId::proportional(10.0),
+            labels,
+        );
+    }
+    for frequency in freq_ticks {
+        let x = eq_x(frequency, plot);
+        painter.line_segment(
+            [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+            Stroke::new(0.8, grid),
+        );
+        let label = if frequency >= 1_000.0 { format!("{}k", (frequency / 1_000.0) as usize) } else { format!("{}", frequency as usize) };
+        painter.text(
+            egui::pos2(x, outer.bottom() - 13.0),
+            Align2::CENTER_CENTER,
+            label,
+            egui::FontId::proportional(9.0),
+            labels,
+        );
+    }
+    let active_hpf = hpf.filter(|_| true);
+    let curve: Vec<egui::Pos2> = (0..240)
+        .map(|step| {
+            let t = step as f32 / 239.0;
+            let frequency = eq_frequency_from_raw(t, 20.0, 20_000.0);
+            egui::pos2(eq_x(frequency, plot), eq_y(if enabled { eq_graph_gain_at(frequency, bands, active_hpf) } else { 0.0 }, plot))
+        })
+        .collect();
+    painter.add(egui::Shape::line(curve, Stroke::new(2.6, Color32::from_rgb(71, 220, 187))));
+
+    let band_colors = [
+        Color32::from_rgb(255, 195, 74), Color32::from_rgb(92, 176, 255),
+        Color32::from_rgb(244, 115, 177), Color32::from_rgb(183, 142, 255),
+        Color32::from_rgb(255, 133, 87), Color32::from_rgb(117, 218, 112),
+    ];
+    for (index, band) in bands.iter().enumerate() {
+        let frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+        let gain = eq_gain_from_raw(band.gain);
+        let center = egui::pos2(eq_x(frequency, plot), eq_y(gain, plot));
+        let color = band_colors[index % band_colors.len()];
+        painter.circle_filled(center, if index == selected_band { 9.0 } else { 7.0 }, color);
+        painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(1.5, Color32::WHITE));
+        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(9.0), Color32::from_rgb(18, 30, 38));
+    }
+    if let Some(cutoff) = hpf {
+        let center = egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot));
+        painter.circle_filled(center, 7.0, Color32::from_rgb(235, 239, 242));
+        painter.circle_stroke(center, 8.0, Stroke::new(2.0, Color32::from_rgb(32, 46, 55)));
+        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(9.0), Color32::from_rgb(32, 46, 55));
+    }
+
+    let mut edit = None;
+    let mut selected = None;
+    if let Some(pointer) = response.interact_pointer_pos() {
+        let nearest_band = bands.iter().enumerate()
+            .map(|(index, band)| {
+                let center = egui::pos2(
+                    eq_x(eq_frequency_from_raw(band.frequency, 20.0, 20_000.0), plot),
+                    eq_y(eq_gain_from_raw(band.gain), plot),
+                );
+                (index, center.distance(pointer))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let hpf_node = hpf.map(|cutoff| (egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot)), 0.0_f32));
+        let nearest_hpf = hpf_node.map(|(center, _)| center.distance(pointer));
+        if response.clicked() || response.dragged() {
+            if let Some((index, _distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
+                selected = Some(index);
+                if response.dragged() {
+                    let t = ((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
+                    let frequency = eq_frequency_from_raw(t, 20.0, 20_000.0);
+                    let gain = (((plot.center().y - pointer.y) / plot.height()) * 36.0).clamp(-15.0, 15.0);
+                    edit = Some(EqGraphEdit::Band { index, frequency, gain });
+                }
+            } else if hpf_node.is_some() && nearest_hpf.is_some_and(|distance| distance <= 22.0) {
+                if response.dragged() {
+                    let t = ((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
+                    edit = Some(EqGraphEdit::Hpf { frequency: eq_frequency_from_raw(t, 20.0, 20_000.0).clamp(20.0, 400.0) });
+                }
+            }
+        }
+        response.on_hover_text("Arrastra los puntos: horizontal = frecuencia; vertical = ganancia. Usa los controles numéricos para un ajuste preciso.");
+    }
+    (edit, selected)
+}
+
 fn make_eq_preset(
     name: &str,
     hpf: Option<f32>,
@@ -2016,7 +2176,9 @@ struct X32App {
     send_strips: Vec<Strip>,
     eq_presets: Vec<EqPreset>,
     selected_eq_preset: usize,
+    selected_eq_band: usize,
     new_eq_preset_name: String,
+    selected_bus_eq_band: usize,
     channel_presets: Vec<ChannelPreset>,
     selected_channel_preset: usize,
     new_channel_preset_name: String,
@@ -2067,7 +2229,9 @@ impl X32App {
             send_strips,
             eq_presets,
             selected_eq_preset: 0,
+            selected_eq_band: 0,
             new_eq_preset_name: String::new(),
+            selected_bus_eq_band: 0,
             channel_presets,
             selected_channel_preset: 0,
             new_channel_preset_name: String::new(),
@@ -2572,180 +2736,100 @@ impl X32App {
     }
 
     fn bus_eq_window(&mut self, ctx: &egui::Context) {
-        let Some(index) = self.bus_eq_open else {
-            return;
-        };
-        let Some(bus_strip) = self
-            .strips
-            .iter()
-            .find(|strip| strip.kind == StripKind::Bus && strip.number == index + 1)
-        else {
+        let Some(index) = self.bus_eq_open else { return; };
+        let Some(bus_strip) = self.strips.iter().find(|strip| strip.kind == StripKind::Bus && strip.number == index + 1) else {
             self.bus_eq_open = None;
             return;
         };
-        let title = format!("EQ DE BUS - {}", bus_strip.short_label());
+        let title = format!("EQ de bus · {}", bus_strip.short_label());
         let bus_number = index + 1;
         let connected = self.online;
         let commands = self.commands.clone();
+        let mut selected_band = self.selected_bus_eq_band.min(5);
         let mut keep_open = true;
         let state = &mut self.bus_eq[index];
         egui::Window::new(title)
             .open(&mut keep_open)
             .resizable(true)
-            .default_size([1050.0, 660.0])
-            .min_width(520.0)
+            .default_size([900.0, 700.0])
+            .min_width(560.0)
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(if state.seen {
-                            "EQ leído de la mesa"
-                        } else {
-                            "Sincroniza este bus o prepara los valores localmente"
-                        })
-                        .color(if state.seen {
-                            ACCENT
-                        } else {
-                            Color32::from_rgb(151, 92, 0)
-                        }),
-                    );
-                    if ui
-                        .add_enabled(connected, egui::Button::new("Recargar EQ del bus"))
-                        .clicked()
-                    {
+                    let sync_text = if state.seen { "Sincronizado con la mesa" } else { "Valores locales · aún sin sincronizar" };
+                    ui.label(RichText::new(sync_text).color(if state.seen { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    if ui.add_enabled(connected, egui::Button::new("Leer de la mesa")).clicked() {
                         let _ = commands.send(Command::RequestBusEq(bus_number));
                     }
                 });
                 let old_on = state.on;
-                ui.checkbox(&mut state.on, "EQ del bus activado");
+                ui.checkbox(&mut state.on, "Ecualizador activado");
                 if old_on != state.on && connected {
-                    let _ = commands.send(Command::Send(
-                        format!("/bus/{bus_number:02}/eq/on"),
-                        OscValue::Int(i32::from(state.on)),
-                    ));
+                    let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/on"), OscValue::Int(i32::from(state.on))));
                 }
                 ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on);
+                if let Some(selected) = selected { selected_band = selected; }
+                if let Some(EqGraphEdit::Band { index, frequency, gain }) = edit {
+                    if let Some(band) = state.bands.get_mut(index) {
+                        band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                        band.gain = eq_gain_to_raw(gain);
+                        selected_band = index;
+                        if connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                        }
+                    }
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Selecciona banda").strong());
+                    for band_index in 0..state.bands.len() {
+                        if ui.selectable_label(selected_band == band_index, format!("Banda {}", band_index + 1)).clicked() {
+                            selected_band = band_index;
+                        }
+                    }
+                });
+                let band = &mut state.bands[selected_band];
+                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        for (index, band) in state.bands.iter_mut().enumerate() {
-                            glass_frame(10, Color32::from_rgba_premultiplied(249, 252, 253, 248))
-                                .show(ui, |ui| {
-                                    ui.set_min_width(300.0);
-                                    ui.set_max_width(360.0);
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            RichText::new(format!("BANDA {}", index + 1)).strong(),
-                                        );
-                                        let old = band.on;
-                                        ui.checkbox(&mut band.on, "Activa");
-                                        if old != band.on && connected {
-                                            let _ = commands.send(Command::Send(
-                                                format!("/bus/{bus_number:02}/eq/{}/on", index + 1),
-                                                OscValue::Int(i32::from(band.on)),
-                                            ));
-                                        }
-                                    });
-                                    ui.add_enabled_ui(band.on, |ui| {
-                                        let old = band.kind;
-                                        egui::ComboBox::from_id_salt((
-                                            "bus_eq_type",
-                                            bus_number,
-                                            index,
-                                        ))
-                                        .selected_text(eq_band_type_name(band.kind))
-                                        .show_ui(
-                                            ui,
-                                            |ui| {
-                                                for kind in 0..=5 {
-                                                    ui.selectable_value(
-                                                        &mut band.kind,
-                                                        kind,
-                                                        eq_band_type_name(kind),
-                                                    );
-                                                }
-                                            },
-                                        );
-                                        if old != band.kind && connected {
-                                            let _ = commands.send(Command::Send(
-                                                format!(
-                                                    "/bus/{bus_number:02}/eq/{}/type",
-                                                    index + 1
-                                                ),
-                                                OscValue::Int(band.kind),
-                                            ));
-                                        }
-                                        let mut frequency =
-                                            eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
-                                        let old = frequency;
-                                        ui.add(
-                                            egui::Slider::new(&mut frequency, 20.0..=20_000.0)
-                                                .logarithmic(true)
-                                                .suffix(" Hz")
-                                                .text("Frecuencia"),
-                                        );
-                                        if (frequency - old).abs() > 0.01 {
-                                            band.frequency =
-                                                eq_frequency_to_raw(frequency, 20.0, 20_000.0);
-                                            if connected {
-                                                let _ = commands.send(Command::Send(
-                                                    format!(
-                                                        "/bus/{bus_number:02}/eq/{}/f",
-                                                        index + 1
-                                                    ),
-                                                    OscValue::Float(band.frequency),
-                                                ));
-                                            }
-                                        }
-                                        let mut gain = eq_gain_from_raw(band.gain);
-                                        let old = gain;
-                                        ui.add(
-                                            egui::Slider::new(&mut gain, -15.0..=15.0)
-                                                .step_by(0.25)
-                                                .suffix(" dB")
-                                                .text("Ganancia"),
-                                        );
-                                        if (gain - old).abs() > 0.001 {
-                                            band.gain = eq_gain_to_raw(gain);
-                                            if connected {
-                                                let _ = commands.send(Command::Send(
-                                                    format!(
-                                                        "/bus/{bus_number:02}/eq/{}/g",
-                                                        index + 1
-                                                    ),
-                                                    OscValue::Float(band.gain),
-                                                ));
-                                            }
-                                        }
-                                        let mut q = eq_q_from_raw(band.q);
-                                        let old = q;
-                                        ui.add(
-                                            egui::Slider::new(&mut q, 0.3..=10.0)
-                                                .logarithmic(true)
-                                                .suffix(" Q")
-                                                .text("Anchura"),
-                                        );
-                                        if (q - old).abs() > 0.001 {
-                                            band.q = eq_q_to_raw(q);
-                                            if connected {
-                                                let _ = commands.send(Command::Send(
-                                                    format!(
-                                                        "/bus/{bus_number:02}/eq/{}/q",
-                                                        index + 1
-                                                    ),
-                                                    OscValue::Float(band.q),
-                                                ));
-                                            }
-                                        }
-                                    });
-                                });
+                        ui.heading(format!("Banda {}", selected_band + 1));
+                        let old = band.on;
+                        ui.checkbox(&mut band.on, "Activa");
+                        if old != band.on && connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/on", selected_band + 1), OscValue::Int(i32::from(band.on))));
+                        }
+                        let old = band.kind;
+                        egui::ComboBox::from_id_salt(("bus_eq_type", bus_number, selected_band))
+                            .selected_text(eq_band_type_name(band.kind))
+                            .show_ui(ui, |ui| {
+                                for kind in 0..=5 { ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind)); }
+                            });
+                        if old != band.kind && connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/type", selected_band + 1), OscValue::Int(band.kind)));
                         }
                     });
+                    ui.columns(2, |columns| {
+                        let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+                        if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                            band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency))); }
+                        }
+                        let mut gain = eq_gain_from_raw(band.gain);
+                        if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                            band.gain = eq_gain_to_raw(gain);
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain))); }
+                        }
+                    });
+                    let mut q = eq_q_from_raw(band.q);
+                    if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                        band.q = eq_q_to_raw(q);
+                        if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q))); }
+                    }
                 });
             });
-        if !keep_open {
-            self.bus_eq_open = None;
-        }
+        if !keep_open { self.bus_eq_open = None; }
+        self.selected_bus_eq_band = selected_band;
     }
-
     fn preamp_window(&mut self, ctx: &egui::Context) {
         let Some(index) = self.preamp_open else {
             return;
@@ -2951,6 +3035,7 @@ impl X32App {
         let presets = self.eq_presets.clone();
         let channel_presets = self.channel_presets.clone();
         let mut selected_preset = self.selected_eq_preset.min(presets.len().saturating_sub(1));
+        let mut selected_band = self.selected_eq_band.min(3);
         let eq = &mut self.channel_eq[channel_index];
         let processing = &mut self.channel_processing[channel_index];
 
@@ -2964,8 +3049,10 @@ impl X32App {
                     ui.label(
                         RichText::new(if eq.seen {
                             "Sincronizado con la mesa"
+                        } else if connected {
+                            "Esperando lectura de la mesa"
                         } else {
-                            "Leyendo parametros de la mesa..."
+                            "Edición local · pendiente de sincronizar"
                         })
                         .size(12.0)
                         .color(if eq.seen { ACCENT } else { Color32::from_rgb(140, 96, 0) }),
@@ -2980,6 +3067,42 @@ impl X32App {
                     });
                 });
 
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    let old_eq_on = eq.eq_on;
+                    ui.add_enabled_ui(true, |ui| {
+                        ui.checkbox(&mut eq.eq_on, "EQ activado")
+                            .on_hover_text("Activalo y desactivalo para comparar con y sin EQ. Compara a volumen similar: mas fuerte puede parecer mejor sin serlo.");
+                    });
+                    if old_eq_on != eq.eq_on {
+                        let _ = commands.send(Command::Send(
+                            format!("/ch/{channel_number:02}/eq/on"),
+                            OscValue::Int(i32::from(eq.eq_on)),
+                        ));
+                    }
+
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                let hpf_frequency = eq.hpf_on.then(|| eq_frequency_from_raw(eq.hpf, 20.0, 400.0));
+                let (graph_edit, selected) = draw_eq_graph(ui, &eq.bands, hpf_frequency, selected_band, eq.eq_on);
+                if let Some(selected) = selected { selected_band = selected; }
+                match graph_edit {
+                    Some(EqGraphEdit::Band { index, frequency, gain }) => {
+                        if let Some(band) = eq.bands.get_mut(index) {
+                            band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                            band.gain = eq_gain_to_raw(gain);
+                            selected_band = index;
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                        }
+                    }
+                    Some(EqGraphEdit::Hpf { frequency }) => {
+                        eq.hpf = eq_frequency_to_raw(frequency, 20.0, 400.0);
+                        let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf)));
+                    }
+                    None => {}
+                }
+
+                ui.collapsing("Presets de ecualización y canal", |ui| {
                 ui.add_space(8.0);
                 glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -3091,21 +3214,9 @@ impl X32App {
                     });
                     ui.label("Incluye EQ, filtro pasa altos, trim, polaridad, panorama, gate, dinamica y grupos. No incluye fuente de entrada, envios ni fader.");
                 });
+                });
 
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    let old_eq_on = eq.eq_on;
-                    ui.add_enabled_ui(true, |ui| {
-                        ui.checkbox(&mut eq.eq_on, "EQ activado")
-                            .on_hover_text("Activalo y desactivalo para comparar con y sin EQ. Compara a volumen similar: mas fuerte puede parecer mejor sin serlo.");
-                    });
-                    if old_eq_on != eq.eq_on {
-                        let _ = commands.send(Command::Send(
-                            format!("/ch/{channel_number:02}/eq/on"),
-                            OscValue::Int(i32::from(eq.eq_on)),
-                        ));
-                    }
-                    ui.separator();
+                ui.separator();
                     let old_hpf_on = eq.hpf_on;
                     ui.add_enabled_ui(true, |ui| {
                         ui.checkbox(&mut eq.hpf_on, "Pasa altos");
@@ -3136,75 +3247,50 @@ impl X32App {
                 });
 
                 ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("BANDAS").strong().color(ACCENT));
+                    for band_index in 0..eq.bands.len() {
+                        if ui.selectable_label(selected_band == band_index, format!("Banda {}", band_index + 1)).clicked() {
+                            selected_band = band_index;
+                        }
+                    }
+                });
+                let band = &mut eq.bands[selected_band];
+                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        for (index, band) in eq.bands.iter_mut().enumerate() {
-                            glass_frame(10, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
-                                ui.set_min_width(350.0);
-                                ui.set_max_width(390.0);
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(format!("BANDA {}", index + 1)).strong());
-                                    let old_on = band.on;
-                                    ui.add_enabled_ui(true, |ui| {
-                                        ui.checkbox(&mut band.on, "Activa");
-                                    });
-                                    if old_on != band.on {
-                                        let _ = commands.send(Command::Send(
-                                            format!("/ch/{channel_number:02}/eq/{}/on", index + 1),
-                                            OscValue::Int(i32::from(band.on)),
-                                        ));
-                                    }
-                                });
-                                ui.add_enabled_ui(band.on, |ui| {
-                                    let old_kind = band.kind;
-                                    egui::ComboBox::from_id_salt(("eq_band_type", channel_number, index))
-                                        .selected_text(eq_band_type_name(band.kind))
-                                        .show_ui(ui, |ui| {
-                                            for kind in 0..=5 {
-                                                ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind));
-                                            }
-                                        });
-                                    if old_kind != band.kind {
-                                        let _ = commands.send(Command::Send(
-                                            format!("/ch/{channel_number:02}/eq/{}/type", index + 1),
-                                            OscValue::Int(band.kind),
-                                        ));
-                                    }
-
-                                    let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
-                                    let old_frequency = frequency;
-                                    ui.add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia"));
-                                    if (frequency - old_frequency).abs() > 0.01 {
-                                        band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
-                                        let _ = commands.send(Command::Send(
-                                            format!("/ch/{channel_number:02}/eq/{}/f", index + 1),
-                                            OscValue::Float(band.frequency),
-                                        ));
-                                    }
-
-                                    let mut gain = eq_gain_from_raw(band.gain);
-                                    let old_gain = gain;
-                                    ui.add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia"));
-                                    if (gain - old_gain).abs() > 0.001 {
-                                        band.gain = eq_gain_to_raw(gain);
-                                        let _ = commands.send(Command::Send(
-                                            format!("/ch/{channel_number:02}/eq/{}/g", index + 1),
-                                            OscValue::Float(band.gain),
-                                        ));
-                                    }
-
-                                    let mut q = eq_q_from_raw(band.q);
-                                    let old_q = q;
-                                    ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura"));
-                                    if (q - old_q).abs() > 0.001 {
-                                        band.q = eq_q_to_raw(q);
-                                        let _ = commands.send(Command::Send(
-                                            format!("/ch/{channel_number:02}/eq/{}/q", index + 1),
-                                            OscValue::Float(band.q),
-                                        ));
-                                    }
-                                });
+                        ui.heading(format!("Banda {}", selected_band + 1));
+                        let old_on = band.on;
+                        ui.checkbox(&mut band.on, "Activa");
+                        if old_on != band.on {
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/on", selected_band + 1), OscValue::Int(i32::from(band.on))));
+                        }
+                        let old_kind = band.kind;
+                        egui::ComboBox::from_id_salt(("eq_band_type", channel_number, selected_band))
+                            .selected_text(eq_band_type_name(band.kind))
+                            .show_ui(ui, |ui| {
+                                for kind in 0..=5 { ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind)); }
                             });
+                        if old_kind != band.kind {
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/type", selected_band + 1), OscValue::Int(band.kind)));
+                        }
+                    });
+                    ui.add_enabled_ui(band.on, |ui| {
+                        ui.columns(2, |columns| {
+                            let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+                            if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                                band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency)));
+                            }
+                            let mut gain = eq_gain_from_raw(band.gain);
+                            if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                                band.gain = eq_gain_to_raw(gain);
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain)));
+                            }
+                        });
+                        let mut q = eq_q_from_raw(band.q);
+                        if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                            band.q = eq_q_to_raw(q);
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q)));
                         }
                     });
                 });
@@ -3213,6 +3299,7 @@ impl X32App {
         if !keep_open {
             self.eq_open = None;
         }
+        self.selected_eq_band = selected_band;
     }
 }
 
