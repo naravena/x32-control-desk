@@ -12,7 +12,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Grupos | Parcial | Asignacion de canal a 8 DCA y 6 mute groups, y botones de mute group. Falta editar grupos desde una vista de asignaciones y probar el ciclo real en la mesa. |
 | Buses y monitores | Parcial | 16 masters, envios desde canales y EQ de seis bandas en cada bus con curva visual y edicion directa de bandas. Falta dinamica del bus, modo mono/estereo, panorama y otras opciones de bus. |
 | Main y matrices | Parcial | Niveles y mute/solo de Main LR, Mono/C y matrices. Falta procesado detallado y asignacion completa de fuentes. |
-| Efectos | Parcial | Se muestran y controlan los retornos FX. Falta configurar los ocho slots, algoritmos, parametros, inserciones y libreria de efectos. |
+| Efectos | Parcial | Se controlan los retornos FX 1-8 y se editan fuentes, Stereo Delay, Hall/Plate Reverb y Stereo Chorus en slots 1-4. Faltan slots 5-8, otros algoritmos, inserciones avanzadas y presets/libreria de efectos; la comunicacion debe comprobarse con la X32 Rack real. |
 | Routing | Parcial | Ruteo de XLR, Aux Out y Ultranet P16. Falta routing completo de entradas, AES50, tarjeta USB/expansion, bancos y presets de routing. |
 | Talkback y monitor | Pendiente | Falta controlar talkback, destino, solo/dim y funciones de escucha. Los buses permiten preparar mezclas de monitores. |
 | Scenes, snippets y cue list | Pendiente | No se leen ni escriben archivos de show/scene ni se administran cues. Los presets de canal no reemplazan una scene de X32. |
