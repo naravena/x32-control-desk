@@ -1,0 +1,13 @@
+[package]
+name = "x32-personalizada"
+version = "0.2.0"
+edition = "2024"
+description = "Panel de escritorio para Behringer X32 Rack mediante OSC"
+
+[dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

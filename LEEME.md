@@ -1,25 +1,35 @@
-# Panel personal para X32 Rack
+# X32 Personalizada
 
-Primera versión de escritorio local para Windows. La interfaz se abre en el navegador, mientras un pequeño servicio Node.js envía y recibe OSC por Ethernet.
+Aplicación de escritorio para Windows escrita en Rust. Se comunica con la Behringer X32 Rack por OSC/UDP, puerto 10023.
 
 ## Iniciar
 
-1. Instala Node.js 20 o posterior si el equipo no lo tiene.
-2. Ejecuta `Iniciar X32 Personal.bat`.
-3. La IP `192.168.1.113` ya aparece puesta; pulsa **Conectar**. Puedes cambiarla si la mesa recibe otra dirección.
+- Ejecuta `Iniciar X32 Personal.bat`.
+- La IP predeterminada es `192.168.1.113`; pulsa **Conectar**.
+- El PC debe estar en la misma red que la mesa. La X32 Rack va conectada por Ethernet al router/punto de acceso; el PC puede usar Wi-Fi.
 
-El puerto OSC predeterminado es UDP 10023. El ordenador y la mesa deben tener conectividad de red entre sí. El servicio de la interfaz escucha solo en el propio ordenador (`127.0.0.1`).
+La conexión inicia `/xremote` y pide nombres, faders, mute y solo de los 32 canales. El sondeo inicial no cambia parámetros de la mesa. Al mover un fader o pulsar Mute/Solo, sí se envía el cambio correspondiente.
 
-## Incluye
+## Interfaz
 
-- 32 canales de entrada con nombre, fader, mute y solo.
-- Envío y recepción OSC; mantiene `/xremote` activo y solicita el estado inicial de cada canal.
-- Diseño adaptable a ventana ancha y móvil.
+Ventana nativa Rust/egui. El estilo usa tarjetas translúcidas, reflejos suaves y capas oscuras como interpretación visual de Liquid Glass. No usa APIs de Apple ni necesita macOS.
 
-Los faders muestran la posición OSC normalizada, no una lectura exacta en dB. El medidor está reservado en la interfaz, pero todavía no está conectado a los paquetes de medidores de la X32.
+## Prueba de conexión
 
-## Limitaciones de esta primera versión
+La captura de X32 Edit muestra `X32RACK-09-C4-28`, firmware 4.13, mesa `192.168.1.113` y PC `192.168.1.11`. Una consulta OSC de solo lectura enviada desde este entorno no recibió respuesta; queda pendiente confirmar la recepción al abrir esta versión Rust en el PC donde X32 Edit aparece conectado.
 
-- Todavía no guarda páginas, orden ni distribución personalizada de controles.
-- No se ha comprobado contra una X32 Rack física; hace falta probar la respuesta del firmware y el ajuste de red de la mesa.
-- Para salir, cierra la ventana de terminal que abre el archivo `.bat`.
+## Compilar
+
+```powershell
+cargo build --release
+```
+
+El ejecutable queda en `target\release\x32-personalizada.exe`.
+
+## Diagnóstico OSC de solo lectura
+
+```powershell
+target\release\x32-personalizada.exe --probe 192.168.1.113
+```
+
+Consulta `/info`, `/status` y el fader del canal 1 durante tres segundos. No cambia la mezcla. Si Windows pregunta, permite la comunicación en redes privadas para recibir las respuestas UDP.
