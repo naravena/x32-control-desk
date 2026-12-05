@@ -9,7 +9,11 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Vistas de ruteo para las 16 salidas Ultranet P16, las 8 salidas XLR y las 6 salidas Aux Out, con fuente, punto de toma y polaridad.
 - Faders, mute, solo y medidores OSC en las vistas de mezcla.
 - Ecualizador por canal para las 32 entradas: filtro pasa altos y cuatro bandas con tipo, frecuencia, ganancia y Q.
+- EQ de seis bandas en los 16 buses, con control de activacion, tipo de filtro, frecuencia, ganancia y Q.
+- Editor de canal visible desde la barra principal: trim digital, polaridad, panorama, gate, dinamica/compresor y asignaciones a 8 DCA y 6 mute groups.
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
+- Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; no incluyen la fuente, los envios ni el fader.
+- Botones de activacion de los seis mute groups.
 - Ajustes de ancho de pista, ancho y alto de fader y alto de botones. Se guardan en el perfil local de Windows.
 - Interfaz clara, adaptable a la ventana y desplazable horizontalmente para pantallas estrechas.
 - Sincronización OSC periódica.
