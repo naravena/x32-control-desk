@@ -11,4 +11,3 @@ eframe = { version = "0.38.0", default-features = false, features = ["default_fo
 lto = "thin"
 codegen-units = 1
 strip = true
-

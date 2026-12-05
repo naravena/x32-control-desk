@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
+use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::PathBuf;
@@ -30,6 +30,9 @@ enum Command {
     Connect(String, u16),
     Disconnect,
     RequestBusSends(usize),
+    RequestEq(usize),
+    RequestChannelProcessing(usize),
+    RequestBusEq(usize),
     Send(String, OscValue),
 }
 
@@ -49,6 +52,168 @@ enum StripKind {
     Matrix,
     MainStereo,
     MainMono,
+}
+
+#[derive(Clone, Copy)]
+struct EqBand {
+    on: bool,
+    kind: i32,
+    frequency: f32,
+    gain: f32,
+    q: f32,
+}
+
+impl EqBand {
+    fn new(index: usize) -> Self {
+        Self {
+            on: true,
+            kind: 2,
+            frequency: [0.20, 0.40, 0.62, 0.82, 0.50, 0.70][index],
+            gain: 0.5,
+            q: 0.5,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct BusEq {
+    on: bool,
+    seen: bool,
+    bands: [EqBand; 6],
+}
+
+impl BusEq {
+    fn new() -> Self {
+        Self {
+            on: true,
+            seen: false,
+            bands: std::array::from_fn(EqBand::new),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ChannelEq {
+    eq_on: bool,
+    hpf_on: bool,
+    hpf: f32,
+    seen: bool,
+    bands: [EqBand; 4],
+}
+
+impl ChannelEq {
+    fn new() -> Self {
+        Self {
+            eq_on: true,
+            hpf_on: false,
+            hpf: 0.35,
+            seen: false,
+            bands: std::array::from_fn(EqBand::new),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct EqPreset {
+    name: String,
+    built_in: bool,
+    state: ChannelEq,
+}
+
+#[derive(Clone)]
+struct ChannelPreset {
+    name: String,
+    eq: ChannelEq,
+    processing: ChannelProcessing,
+}
+
+#[derive(Clone, Copy)]
+struct GateState {
+    on: bool,
+    mode: i32,
+    threshold: f32,
+    range: f32,
+    attack: f32,
+    hold: f32,
+    release: f32,
+}
+
+impl GateState {
+    fn new() -> Self {
+        Self {
+            on: false,
+            mode: 3,
+            threshold: linear_to_raw(-40.0, -80.0, 0.0),
+            range: linear_to_raw(30.0, 3.0, 60.0),
+            attack: linear_to_raw(5.0, 0.0, 120.0),
+            hold: logarithmic_to_raw(100.0, 0.02, 2_000.0),
+            release: logarithmic_to_raw(200.0, 5.0, 4_000.0),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DynamicsState {
+    on: bool,
+    mode: i32,
+    detector: i32,
+    envelope: i32,
+    threshold: f32,
+    ratio: i32,
+    knee: f32,
+    makeup: f32,
+    attack: f32,
+    hold: f32,
+    release: f32,
+    mix: f32,
+    auto: bool,
+}
+
+impl DynamicsState {
+    fn new() -> Self {
+        Self {
+            on: false,
+            mode: 0,
+            detector: 0,
+            envelope: 0,
+            threshold: linear_to_raw(-18.0, -60.0, 0.0),
+            ratio: 3,
+            knee: linear_to_raw(2.0, 0.0, 5.0),
+            makeup: 0.0,
+            attack: linear_to_raw(10.0, 0.0, 120.0),
+            hold: logarithmic_to_raw(50.0, 0.02, 2_000.0),
+            release: logarithmic_to_raw(150.0, 5.0, 4_000.0),
+            mix: 1.0,
+            auto: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ChannelProcessing {
+    seen: bool,
+    trim: f32,
+    invert: bool,
+    pan: f32,
+    dca_mask: i32,
+    mute_mask: i32,
+    gate: GateState,
+    dynamics: DynamicsState,
+}
+
+impl ChannelProcessing {
+    fn new() -> Self {
+        Self {
+            seen: false,
+            trim: linear_to_raw(0.0, -18.0, 18.0),
+            invert: false,
+            pan: 0.5,
+            dca_mask: 0,
+            mute_mask: 0,
+            gate: GateState::new(),
+            dynamics: DynamicsState::new(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -637,6 +802,1223 @@ fn request_bus_sends(socket: &UdpSocket, mixer: SocketAddr, bus: usize) {
     }
 }
 
+fn request_channel_eq(socket: &UdpSocket, mixer: SocketAddr, channel: usize) {
+    let prefix = format!("/ch/{channel:02}");
+    for path in [
+        format!("{prefix}/eq/on"),
+        format!("{prefix}/preamp/hpon"),
+        format!("{prefix}/preamp/hpf"),
+    ] {
+        send_packet(socket, mixer, &path, None);
+    }
+    for band in 1..=4 {
+        for parameter in ["on", "type", "f", "g", "q"] {
+            let path = format!("{prefix}/eq/{band}/{parameter}");
+            send_packet(socket, mixer, &path, None);
+        }
+    }
+}
+
+fn request_bus_eq(socket: &UdpSocket, mixer: SocketAddr, bus: usize) {
+    let prefix = format!("/bus/{bus:02}/eq");
+    send_packet(socket, mixer, &format!("{prefix}/on"), None);
+    for band in 1..=6 {
+        for parameter in ["on", "type", "f", "g", "q"] {
+            send_packet(socket, mixer, &format!("{prefix}/{band}/{parameter}"), None);
+        }
+    }
+}
+
+fn apply_bus_eq_message(states: &mut [BusEq], bus: usize, path: &str, value: &OscValue) -> bool {
+    let Some(state) = bus.checked_sub(1).and_then(|index| states.get_mut(index)) else {
+        return false;
+    };
+    let prefix = format!("/bus/{bus:02}/eq/");
+    let Some(relative) = path.strip_prefix(&prefix) else {
+        return false;
+    };
+    let matched = if relative == "on" {
+        if let OscValue::Int(on) = value {
+            state.on = *on != 0;
+        }
+        true
+    } else {
+        let mut parts = relative.split('/');
+        let Some(index) = parts
+            .next()
+            .and_then(|part| part.parse::<usize>().ok())
+            .and_then(|n| n.checked_sub(1))
+        else {
+            return false;
+        };
+        let Some(parameter) = parts.next() else {
+            return false;
+        };
+        if parts.next().is_some() {
+            return false;
+        }
+        let Some(band) = state.bands.get_mut(index) else {
+            return false;
+        };
+        match parameter {
+            "on" => {
+                if let OscValue::Int(on) = value {
+                    band.on = *on != 0;
+                }
+                true
+            }
+            "type" => {
+                if let OscValue::Int(kind) = value {
+                    band.kind = (*kind).clamp(0, 5);
+                }
+                true
+            }
+            "f" => {
+                if let OscValue::Float(raw) = value {
+                    band.frequency = raw.clamp(0.0, 1.0);
+                }
+                true
+            }
+            "g" => {
+                if let OscValue::Float(raw) = value {
+                    band.gain = raw.clamp(0.0, 1.0);
+                }
+                true
+            }
+            "q" => {
+                if let OscValue::Float(raw) = value {
+                    band.q = raw.clamp(0.0, 1.0);
+                }
+                true
+            }
+            _ => false,
+        }
+    };
+    if matched {
+        state.seen = true;
+    }
+    matched
+}
+
+fn request_channel_processing(socket: &UdpSocket, mixer: SocketAddr, channel: usize) {
+    let prefix = format!("/ch/{channel:02}");
+    for path in [
+        "preamp/trim",
+        "preamp/invert",
+        "mix/pan",
+        "grp/dca",
+        "grp/mute",
+        "gate/on",
+        "gate/mode",
+        "gate/thr",
+        "gate/range",
+        "gate/attack",
+        "gate/hold",
+        "gate/release",
+        "dyn/on",
+        "dyn/mode",
+        "dyn/det",
+        "dyn/env",
+        "dyn/thr",
+        "dyn/ratio",
+        "dyn/knee",
+        "dyn/mgain",
+        "dyn/attack",
+        "dyn/hold",
+        "dyn/release",
+        "dyn/mix",
+        "dyn/auto",
+    ] {
+        send_packet(socket, mixer, &format!("{prefix}/{path}"), None);
+    }
+}
+
+fn apply_channel_processing_message(
+    states: &mut [ChannelProcessing],
+    channel: usize,
+    path: &str,
+    value: &OscValue,
+) -> bool {
+    let Some(state) = channel
+        .checked_sub(1)
+        .and_then(|index| states.get_mut(index))
+    else {
+        return false;
+    };
+    let prefix = format!("/ch/{channel:02}/");
+    let Some(relative) = path.strip_prefix(&prefix) else {
+        return false;
+    };
+    let matched = match relative {
+        "preamp/trim" => {
+            if let OscValue::Float(raw) = value {
+                state.trim = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "preamp/invert" => {
+            if let OscValue::Int(on) = value {
+                state.invert = *on != 0;
+            }
+            true
+        }
+        "mix/pan" => {
+            if let OscValue::Float(raw) = value {
+                state.pan = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "grp/dca" => {
+            if let OscValue::Int(mask) = value {
+                state.dca_mask = *mask & 0xff;
+            }
+            true
+        }
+        "grp/mute" => {
+            if let OscValue::Int(mask) = value {
+                state.mute_mask = *mask & 0x3f;
+            }
+            true
+        }
+        "gate/on" => {
+            if let OscValue::Int(on) = value {
+                state.gate.on = *on != 0;
+            }
+            true
+        }
+        "gate/mode" => {
+            if let OscValue::Int(mode) = value {
+                state.gate.mode = (*mode).clamp(0, 4);
+            }
+            true
+        }
+        "gate/thr" => {
+            if let OscValue::Float(raw) = value {
+                state.gate.threshold = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "gate/range" => {
+            if let OscValue::Float(raw) = value {
+                state.gate.range = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "gate/attack" => {
+            if let OscValue::Float(raw) = value {
+                state.gate.attack = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "gate/hold" => {
+            if let OscValue::Float(raw) = value {
+                state.gate.hold = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "gate/release" => {
+            if let OscValue::Float(raw) = value {
+                state.gate.release = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/on" => {
+            if let OscValue::Int(on) = value {
+                state.dynamics.on = *on != 0;
+            }
+            true
+        }
+        "dyn/mode" => {
+            if let OscValue::Int(mode) = value {
+                state.dynamics.mode = (*mode).clamp(0, 1);
+            }
+            true
+        }
+        "dyn/det" => {
+            if let OscValue::Int(detector) = value {
+                state.dynamics.detector = (*detector).clamp(0, 1);
+            }
+            true
+        }
+        "dyn/env" => {
+            if let OscValue::Int(envelope) = value {
+                state.dynamics.envelope = (*envelope).clamp(0, 1);
+            }
+            true
+        }
+        "dyn/thr" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.threshold = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/ratio" => {
+            if let OscValue::Int(ratio) = value {
+                state.dynamics.ratio = (*ratio).clamp(0, 11);
+            }
+            true
+        }
+        "dyn/knee" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.knee = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/mgain" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.makeup = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/attack" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.attack = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/hold" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.hold = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/release" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.release = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/mix" => {
+            if let OscValue::Float(raw) = value {
+                state.dynamics.mix = raw.clamp(0.0, 1.0);
+            }
+            true
+        }
+        "dyn/auto" => {
+            if let OscValue::Int(on) = value {
+                state.dynamics.auto = *on != 0;
+            }
+            true
+        }
+        _ => false,
+    };
+    if matched {
+        state.seen = true;
+    }
+    matched
+}
+
+fn linear_from_raw(raw: f32, minimum: f32, maximum: f32) -> f32 {
+    minimum + raw.clamp(0.0, 1.0) * (maximum - minimum)
+}
+
+fn linear_to_raw(value: f32, minimum: f32, maximum: f32) -> f32 {
+    ((value.clamp(minimum, maximum) - minimum) / (maximum - minimum)).clamp(0.0, 1.0)
+}
+
+fn logarithmic_from_raw(raw: f32, minimum: f32, maximum: f32) -> f32 {
+    minimum * (maximum / minimum).powf(raw.clamp(0.0, 1.0))
+}
+
+fn logarithmic_to_raw(value: f32, minimum: f32, maximum: f32) -> f32 {
+    (value.clamp(minimum, maximum) / minimum).ln() / (maximum / minimum).ln()
+}
+
+fn channel_eq_messages(channel: usize, state: &ChannelEq) -> Vec<(String, OscValue)> {
+    let prefix = format!("/ch/{channel:02}");
+    let mut messages = vec![
+        (
+            format!("{prefix}/eq/on"),
+            OscValue::Int(i32::from(state.eq_on)),
+        ),
+        (
+            format!("{prefix}/preamp/hpon"),
+            OscValue::Int(i32::from(state.hpf_on)),
+        ),
+        (
+            format!("{prefix}/preamp/hpf"),
+            OscValue::Float(state.hpf.clamp(0.0, 1.0)),
+        ),
+    ];
+    for (index, band) in state.bands.iter().enumerate() {
+        let band_prefix = format!("{prefix}/eq/{}", index + 1);
+        messages.extend([
+            (
+                format!("{band_prefix}/on"),
+                OscValue::Int(i32::from(band.on)),
+            ),
+            (
+                format!("{band_prefix}/type"),
+                OscValue::Int(band.kind.clamp(0, 5)),
+            ),
+            (
+                format!("{band_prefix}/f"),
+                OscValue::Float(band.frequency.clamp(0.0, 1.0)),
+            ),
+            (
+                format!("{band_prefix}/g"),
+                OscValue::Float(band.gain.clamp(0.0, 1.0)),
+            ),
+            (
+                format!("{band_prefix}/q"),
+                OscValue::Float(band.q.clamp(0.0, 1.0)),
+            ),
+        ]);
+    }
+    messages
+}
+
+fn channel_processing_messages(
+    channel: usize,
+    state: &ChannelProcessing,
+) -> Vec<(String, OscValue)> {
+    let prefix = format!("/ch/{channel:02}");
+    vec![
+        (format!("{prefix}/preamp/trim"), OscValue::Float(state.trim)),
+        (
+            format!("{prefix}/preamp/invert"),
+            OscValue::Int(i32::from(state.invert)),
+        ),
+        (format!("{prefix}/mix/pan"), OscValue::Float(state.pan)),
+        (format!("{prefix}/grp/dca"), OscValue::Int(state.dca_mask)),
+        (format!("{prefix}/grp/mute"), OscValue::Int(state.mute_mask)),
+        (
+            format!("{prefix}/gate/on"),
+            OscValue::Int(i32::from(state.gate.on)),
+        ),
+        (
+            format!("{prefix}/gate/mode"),
+            OscValue::Int(state.gate.mode),
+        ),
+        (
+            format!("{prefix}/gate/thr"),
+            OscValue::Float(state.gate.threshold),
+        ),
+        (
+            format!("{prefix}/gate/range"),
+            OscValue::Float(state.gate.range),
+        ),
+        (
+            format!("{prefix}/gate/attack"),
+            OscValue::Float(state.gate.attack),
+        ),
+        (
+            format!("{prefix}/gate/hold"),
+            OscValue::Float(state.gate.hold),
+        ),
+        (
+            format!("{prefix}/gate/release"),
+            OscValue::Float(state.gate.release),
+        ),
+        (
+            format!("{prefix}/dyn/on"),
+            OscValue::Int(i32::from(state.dynamics.on)),
+        ),
+        (
+            format!("{prefix}/dyn/mode"),
+            OscValue::Int(state.dynamics.mode),
+        ),
+        (
+            format!("{prefix}/dyn/det"),
+            OscValue::Int(state.dynamics.detector),
+        ),
+        (
+            format!("{prefix}/dyn/env"),
+            OscValue::Int(state.dynamics.envelope),
+        ),
+        (
+            format!("{prefix}/dyn/thr"),
+            OscValue::Float(state.dynamics.threshold),
+        ),
+        (
+            format!("{prefix}/dyn/ratio"),
+            OscValue::Int(state.dynamics.ratio),
+        ),
+        (
+            format!("{prefix}/dyn/knee"),
+            OscValue::Float(state.dynamics.knee),
+        ),
+        (
+            format!("{prefix}/dyn/mgain"),
+            OscValue::Float(state.dynamics.makeup),
+        ),
+        (
+            format!("{prefix}/dyn/attack"),
+            OscValue::Float(state.dynamics.attack),
+        ),
+        (
+            format!("{prefix}/dyn/hold"),
+            OscValue::Float(state.dynamics.hold),
+        ),
+        (
+            format!("{prefix}/dyn/release"),
+            OscValue::Float(state.dynamics.release),
+        ),
+        (
+            format!("{prefix}/dyn/mix"),
+            OscValue::Float(state.dynamics.mix),
+        ),
+        (
+            format!("{prefix}/dyn/auto"),
+            OscValue::Int(i32::from(state.dynamics.auto)),
+        ),
+    ]
+}
+
+fn apply_channel_eq_message(
+    states: &mut [ChannelEq],
+    channel: usize,
+    path: &str,
+    value: &OscValue,
+) -> bool {
+    let Some(state) = channel
+        .checked_sub(1)
+        .and_then(|index| states.get_mut(index))
+    else {
+        return false;
+    };
+    let prefix = format!("/ch/{channel:02}/");
+    let Some(relative) = path.strip_prefix(&prefix) else {
+        return false;
+    };
+    let matched = match relative {
+        "eq/on" => {
+            if let OscValue::Int(on) = value {
+                state.eq_on = *on != 0;
+            }
+            true
+        }
+        "preamp/hpon" => {
+            if let OscValue::Int(on) = value {
+                state.hpf_on = *on != 0;
+            }
+            true
+        }
+        "preamp/hpf" => {
+            if let OscValue::Float(frequency) = value {
+                state.hpf = frequency.clamp(0.0, 1.0);
+            }
+            true
+        }
+        _ => {
+            let Some(remainder) = relative.strip_prefix("eq/") else {
+                return false;
+            };
+            let mut parts = remainder.split('/');
+            let Some(band_number) = parts.next().and_then(|part| part.parse::<usize>().ok()) else {
+                return false;
+            };
+            let Some(parameter) = parts.next() else {
+                return false;
+            };
+            if parts.next().is_some() {
+                return false;
+            }
+            let Some(band) = band_number
+                .checked_sub(1)
+                .and_then(|index| state.bands.get_mut(index))
+            else {
+                return false;
+            };
+            match parameter {
+                "on" => {
+                    if let OscValue::Int(on) = value {
+                        band.on = *on != 0;
+                    }
+                    true
+                }
+                "type" => {
+                    if let OscValue::Int(kind) = value {
+                        band.kind = (*kind).clamp(0, 5);
+                    }
+                    true
+                }
+                "f" => {
+                    if let OscValue::Float(frequency) = value {
+                        band.frequency = frequency.clamp(0.0, 1.0);
+                    }
+                    true
+                }
+                "g" => {
+                    if let OscValue::Float(gain) = value {
+                        band.gain = gain.clamp(0.0, 1.0);
+                    }
+                    true
+                }
+                "q" => {
+                    if let OscValue::Float(q) = value {
+                        band.q = q.clamp(0.0, 1.0);
+                    }
+                    true
+                }
+                _ => false,
+            }
+        }
+    };
+    if matched {
+        state.seen = true;
+    }
+    matched
+}
+
+fn eq_frequency_from_raw(raw: f32, minimum: f32, maximum: f32) -> f32 {
+    minimum * (maximum / minimum).powf(raw.clamp(0.0, 1.0))
+}
+
+fn eq_frequency_to_raw(frequency: f32, minimum: f32, maximum: f32) -> f32 {
+    (frequency.clamp(minimum, maximum) / minimum).ln() / (maximum / minimum).ln()
+}
+
+fn eq_gain_from_raw(raw: f32) -> f32 {
+    raw.clamp(0.0, 1.0) * 30.0 - 15.0
+}
+
+fn eq_gain_to_raw(gain: f32) -> f32 {
+    (gain.clamp(-15.0, 15.0) + 15.0) / 30.0
+}
+
+fn eq_q_from_raw(raw: f32) -> f32 {
+    10.0 * 0.03_f32.powf(raw.clamp(0.0, 1.0))
+}
+
+fn eq_q_to_raw(q: f32) -> f32 {
+    (q.clamp(0.3, 10.0) / 10.0).ln() / 0.03_f32.ln()
+}
+
+fn eq_band_type_name(kind: i32) -> &'static str {
+    match kind {
+        0 => "Corte graves",
+        1 => "Shelf graves",
+        2 => "Parametrico",
+        3 => "Vintage",
+        4 => "Shelf agudos",
+        5 => "Corte agudos",
+        _ => "Parametrico",
+    }
+}
+
+#[derive(Clone, Copy)]
+enum EqGraphEdit {
+    Band { index: usize, frequency: f32, gain: f32 },
+    Hpf { frequency: f32 },
+}
+
+fn eq_x(frequency: f32, rect: egui::Rect) -> f32 {
+    let t = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+    rect.left() + t * rect.width()
+}
+
+fn eq_y(gain: f32, rect: egui::Rect) -> f32 {
+    rect.center().y - gain.clamp(-18.0, 18.0) / 36.0 * rect.height()
+}
+
+fn eq_graph_gain_at(frequency: f32, bands: &[EqBand], hpf: Option<f32>) -> f32 {
+    let mut gain = 0.0;
+    if let Some(cutoff) = hpf {
+        gain += -10.0 * (1.0 + (cutoff / frequency.max(1.0)).powi(2)).log10();
+    }
+    for band in bands.iter().filter(|band| band.on) {
+        let center = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+        let band_gain = eq_gain_from_raw(band.gain);
+        if band.kind == 0 {
+            gain += -10.0 * (1.0 + (center / frequency.max(1.0)).powi(2)).log10();
+            continue;
+        }
+        if band.kind == 5 {
+            gain += -10.0 * (1.0 + (frequency / center.max(1.0)).powi(2)).log10();
+            continue;
+        }
+        let octaves = (frequency / center.max(1.0)).log2();
+        let width = (0.72 / eq_q_from_raw(band.q).sqrt()).clamp(0.10, 1.25);
+        let shape = (-0.5 * (octaves / width).powi(2)).exp();
+        let contribution = match band.kind {
+            1 => band_gain * (1.0 / (1.0 + (frequency / center.max(1.0)).powf(2.5))),
+            4 => band_gain * (1.0 / (1.0 + (center / frequency.max(1.0)).powf(2.5))),
+            _ => band_gain * shape,
+        };
+        gain += contribution;
+    }
+    gain.clamp(-24.0, 24.0)
+}
+
+fn draw_eq_graph(
+    ui: &mut egui::Ui,
+    bands: &[EqBand],
+    hpf: Option<f32>,
+    selected_band: usize,
+    enabled: bool,
+) -> (Option<EqGraphEdit>, Option<usize>) {
+    let width = ui.available_width().max(420.0);
+    let (outer, response) = ui.allocate_exact_size(
+        Vec2::new(width, 258.0),
+        egui::Sense::click_and_drag(),
+    );
+    let painter = ui.painter_at(outer);
+    painter.rect_filled(outer, 9.0, Color32::from_rgb(18, 30, 38));
+    let plot = egui::Rect::from_min_max(
+        outer.min + Vec2::new(44.0, 12.0),
+        outer.max - Vec2::new(12.0, 28.0),
+    );
+    let grid = Color32::from_rgb(53, 71, 79);
+    let labels = Color32::from_rgb(188, 203, 208);
+    let freq_ticks = [20.0, 50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0];
+    for db in [-18.0_f32, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0] {
+        let y = eq_y(db, plot);
+        painter.line_segment(
+            [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
+            Stroke::new(if db == 0.0 { 1.5 } else { 0.8 }, if db == 0.0 { Color32::from_rgb(129, 158, 165) } else { grid }),
+        );
+        painter.text(
+            egui::pos2(outer.left() + 5.0, y),
+            Align2::LEFT_CENTER,
+            format!("{db:+.0}"),
+            egui::FontId::proportional(10.0),
+            labels,
+        );
+    }
+    for frequency in freq_ticks {
+        let x = eq_x(frequency, plot);
+        painter.line_segment(
+            [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
+            Stroke::new(0.8, grid),
+        );
+        let label = if frequency >= 1_000.0 { format!("{}k", (frequency / 1_000.0) as usize) } else { format!("{}", frequency as usize) };
+        painter.text(
+            egui::pos2(x, outer.bottom() - 13.0),
+            Align2::CENTER_CENTER,
+            label,
+            egui::FontId::proportional(9.0),
+            labels,
+        );
+    }
+    let active_hpf = hpf.filter(|_| true);
+    let curve: Vec<egui::Pos2> = (0..240)
+        .map(|step| {
+            let t = step as f32 / 239.0;
+            let frequency = eq_frequency_from_raw(t, 20.0, 20_000.0);
+            egui::pos2(eq_x(frequency, plot), eq_y(if enabled { eq_graph_gain_at(frequency, bands, active_hpf) } else { 0.0 }, plot))
+        })
+        .collect();
+    painter.add(egui::Shape::line(curve, Stroke::new(2.6, Color32::from_rgb(71, 220, 187))));
+
+    let band_colors = [
+        Color32::from_rgb(255, 195, 74), Color32::from_rgb(92, 176, 255),
+        Color32::from_rgb(244, 115, 177), Color32::from_rgb(183, 142, 255),
+        Color32::from_rgb(255, 133, 87), Color32::from_rgb(117, 218, 112),
+    ];
+    for (index, band) in bands.iter().enumerate() {
+        let frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+        let gain = eq_gain_from_raw(band.gain);
+        let center = egui::pos2(eq_x(frequency, plot), eq_y(gain, plot));
+        let color = band_colors[index % band_colors.len()];
+        painter.circle_filled(center, if index == selected_band { 9.0 } else { 7.0 }, color);
+        painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(1.5, Color32::WHITE));
+        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(9.0), Color32::from_rgb(18, 30, 38));
+    }
+    if let Some(cutoff) = hpf {
+        let center = egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot));
+        painter.circle_filled(center, 7.0, Color32::from_rgb(235, 239, 242));
+        painter.circle_stroke(center, 8.0, Stroke::new(2.0, Color32::from_rgb(32, 46, 55)));
+        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(9.0), Color32::from_rgb(32, 46, 55));
+    }
+
+    let mut edit = None;
+    let mut selected = None;
+    if let Some(pointer) = response.interact_pointer_pos() {
+        let nearest_band = bands.iter().enumerate()
+            .map(|(index, band)| {
+                let center = egui::pos2(
+                    eq_x(eq_frequency_from_raw(band.frequency, 20.0, 20_000.0), plot),
+                    eq_y(eq_gain_from_raw(band.gain), plot),
+                );
+                (index, center.distance(pointer))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let hpf_node = hpf.map(|cutoff| (egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot)), 0.0_f32));
+        let nearest_hpf = hpf_node.map(|(center, _)| center.distance(pointer));
+        if response.clicked() || response.dragged() {
+            if let Some((index, _distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
+                selected = Some(index);
+                if response.dragged() {
+                    let t = ((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
+                    let frequency = eq_frequency_from_raw(t, 20.0, 20_000.0);
+                    let gain = (((plot.center().y - pointer.y) / plot.height()) * 36.0).clamp(-15.0, 15.0);
+                    edit = Some(EqGraphEdit::Band { index, frequency, gain });
+                }
+            } else if hpf_node.is_some() && nearest_hpf.is_some_and(|distance| distance <= 22.0) {
+                if response.dragged() {
+                    let t = ((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0);
+                    edit = Some(EqGraphEdit::Hpf { frequency: eq_frequency_from_raw(t, 20.0, 20_000.0).clamp(20.0, 400.0) });
+                }
+            }
+        }
+        response.on_hover_text("Arrastra los puntos: horizontal = frecuencia; vertical = ganancia. Usa los controles numéricos para un ajuste preciso.");
+    }
+    (edit, selected)
+}
+
+fn make_eq_preset(
+    name: &str,
+    hpf: Option<f32>,
+    bands: [(bool, i32, f32, f32, f32); 4],
+) -> EqPreset {
+    let mut state = ChannelEq::new();
+    state.eq_on = true;
+    state.hpf_on = hpf.is_some();
+    state.hpf = eq_frequency_to_raw(hpf.unwrap_or(80.0), 20.0, 400.0);
+    for (band, (on, kind, frequency, gain, q)) in state.bands.iter_mut().zip(bands) {
+        band.on = on;
+        band.kind = kind;
+        band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+        band.gain = eq_gain_to_raw(gain);
+        band.q = eq_q_to_raw(q);
+    }
+    EqPreset {
+        name: name.into(),
+        built_in: true,
+        state,
+    }
+}
+
+fn built_in_eq_presets() -> Vec<EqPreset> {
+    let neutral = (true, 2, 1_000.0, 0.0, 1.0);
+    vec![
+        make_eq_preset(
+            "Plano",
+            None,
+            [
+                (true, 2, 100.0, 0.0, 1.0),
+                (true, 2, 500.0, 0.0, 1.0),
+                (true, 2, 3_000.0, 0.0, 1.0),
+                (true, 2, 10_000.0, 0.0, 1.0),
+            ],
+        ),
+        make_eq_preset(
+            "Voz - punto de partida",
+            Some(100.0),
+            [
+                (true, 2, 120.0, 0.0, 1.0),
+                (true, 2, 280.0, -1.5, 1.0),
+                (true, 2, 3_500.0, 1.5, 0.9),
+                (true, 4, 10_000.0, 0.5, 0.7),
+            ],
+        ),
+        make_eq_preset(
+            "Coros - punto de partida",
+            Some(120.0),
+            [
+                (true, 2, 150.0, 0.0, 1.0),
+                (true, 2, 320.0, -1.0, 1.0),
+                (true, 2, 4_000.0, 1.0, 0.9),
+                (true, 4, 10_000.0, 0.5, 0.7),
+            ],
+        ),
+        make_eq_preset(
+            "Bombo - punto de partida",
+            None,
+            [
+                (true, 1, 75.0, 1.0, 0.8),
+                (true, 2, 280.0, -1.5, 1.1),
+                (true, 2, 3_500.0, 1.0, 1.0),
+                (true, 2, 9_000.0, 0.0, 1.0),
+            ],
+        ),
+        make_eq_preset(
+            "Caja - punto de partida",
+            Some(90.0),
+            [
+                (true, 2, 180.0, 1.0, 0.9),
+                (true, 2, 500.0, -1.5, 1.0),
+                (true, 2, 3_000.0, 1.5, 0.9),
+                (true, 4, 8_000.0, 0.5, 0.7),
+            ],
+        ),
+        make_eq_preset(
+            "Bajo - punto de partida",
+            Some(35.0),
+            [
+                (true, 1, 80.0, 0.5, 0.8),
+                (true, 2, 250.0, -1.0, 1.0),
+                (true, 2, 800.0, 0.5, 1.0),
+                (true, 2, 2_500.0, 0.5, 1.0),
+            ],
+        ),
+        make_eq_preset(
+            "Guitarra electrica - punto de partida",
+            Some(90.0),
+            [
+                (true, 2, 120.0, 0.0, 1.0),
+                (true, 2, 300.0, -1.0, 1.0),
+                (true, 2, 2_500.0, 1.0, 0.9),
+                (true, 2, 8_000.0, 0.0, 1.0),
+            ],
+        ),
+        make_eq_preset(
+            "Guitarra acustica - punto de partida",
+            Some(90.0),
+            [
+                (true, 2, 150.0, 0.0, 1.0),
+                (true, 2, 300.0, -1.0, 1.0),
+                (true, 2, 3_000.0, 1.0, 0.9),
+                (true, 4, 9_000.0, 0.5, 0.8),
+            ],
+        ),
+        make_eq_preset(
+            "Piano - punto de partida",
+            Some(50.0),
+            [
+                (true, 2, 120.0, 0.0, 1.0),
+                (true, 2, 300.0, -1.0, 1.0),
+                (true, 2, 2_500.0, 0.5, 1.0),
+                (true, 4, 8_000.0, 0.5, 0.8),
+            ],
+        ),
+        make_eq_preset("Personalizado neutro", None, [neutral; 4]),
+    ]
+}
+
+fn eq_presets_path() -> Option<PathBuf> {
+    settings_path().map(|path| path.with_file_name("eq-presets.tsv"))
+}
+
+fn parse_bool(value: &str) -> Option<bool> {
+    match value {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn load_eq_presets() -> Vec<EqPreset> {
+    let mut presets = built_in_eq_presets();
+    let Some(path) = eq_presets_path() else {
+        return presets;
+    };
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return presets;
+    };
+    for line in contents.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 24 || fields[0].trim().is_empty() {
+            continue;
+        }
+        let Some(eq_on) = parse_bool(fields[1]) else {
+            continue;
+        };
+        let Some(hpf_on) = parse_bool(fields[2]) else {
+            continue;
+        };
+        let Ok(hpf) = fields[3].parse::<f32>() else {
+            continue;
+        };
+        let mut state = ChannelEq::new();
+        state.eq_on = eq_on;
+        state.hpf_on = hpf_on;
+        state.hpf = hpf.clamp(0.0, 1.0);
+        let mut valid = true;
+        for (index, band) in state.bands.iter_mut().enumerate() {
+            let offset = 4 + index * 5;
+            let Some(on) = parse_bool(fields[offset]) else {
+                valid = false;
+                break;
+            };
+            let (Ok(kind), Ok(frequency), Ok(gain), Ok(q)) = (
+                fields[offset + 1].parse::<i32>(),
+                fields[offset + 2].parse::<f32>(),
+                fields[offset + 3].parse::<f32>(),
+                fields[offset + 4].parse::<f32>(),
+            ) else {
+                valid = false;
+                break;
+            };
+            band.on = on;
+            band.kind = kind.clamp(0, 5);
+            band.frequency = frequency.clamp(0.0, 1.0);
+            band.gain = gain.clamp(0.0, 1.0);
+            band.q = q.clamp(0.0, 1.0);
+        }
+        if valid {
+            presets.push(EqPreset {
+                name: fields[0].to_owned(),
+                built_in: false,
+                state,
+            });
+        }
+    }
+    presets
+}
+
+fn save_custom_eq_presets(presets: &[EqPreset]) {
+    let Some(path) = eq_presets_path() else {
+        return;
+    };
+    let Some(parent) = path.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let mut contents = String::new();
+    for preset in presets.iter().filter(|preset| !preset.built_in) {
+        let clean_name = preset
+            .name
+            .replace(['\t', '\r', '\n'], " ")
+            .trim()
+            .to_owned();
+        if clean_name.is_empty() {
+            continue;
+        }
+        contents.push_str(&format!(
+            "{}\t{}\t{}\t{:.6}",
+            clean_name,
+            u8::from(preset.state.eq_on),
+            u8::from(preset.state.hpf_on),
+            preset.state.hpf
+        ));
+        for band in preset.state.bands {
+            contents.push_str(&format!(
+                "\t{}\t{}\t{:.6}\t{:.6}\t{:.6}",
+                u8::from(band.on),
+                band.kind,
+                band.frequency,
+                band.gain,
+                band.q
+            ));
+        }
+        contents.push('\n');
+    }
+    let _ = std::fs::write(path, contents);
+}
+
+fn channel_presets_path() -> Option<PathBuf> {
+    settings_path().map(|path| path.with_file_name("channel-presets.tsv"))
+}
+
+fn load_channel_presets() -> Vec<ChannelPreset> {
+    let Some(path) = channel_presets_path() else {
+        return Vec::new();
+    };
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut presets = Vec::new();
+    for line in contents.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 49 || fields[0].trim().is_empty() {
+            continue;
+        }
+        let mut eq = ChannelEq::new();
+        let Some(eq_on) = parse_bool(fields[1]) else {
+            continue;
+        };
+        let Some(hpf_on) = parse_bool(fields[2]) else {
+            continue;
+        };
+        let (Ok(hpf), Ok(trim), Some(invert), Ok(pan), Ok(dca_mask), Ok(mute_mask)) = (
+            fields[3].parse::<f32>(),
+            fields[24].parse::<f32>(),
+            parse_bool(fields[25]),
+            fields[26].parse::<f32>(),
+            fields[27].parse::<i32>(),
+            fields[28].parse::<i32>(),
+        ) else {
+            continue;
+        };
+        eq.eq_on = eq_on;
+        eq.hpf_on = hpf_on;
+        eq.hpf = hpf.clamp(0.0, 1.0);
+        let mut valid = true;
+        for (index, band) in eq.bands.iter_mut().enumerate() {
+            let offset = 4 + index * 5;
+            let Some(on) = parse_bool(fields[offset]) else {
+                valid = false;
+                break;
+            };
+            let (Ok(kind), Ok(frequency), Ok(gain), Ok(q)) = (
+                fields[offset + 1].parse::<i32>(),
+                fields[offset + 2].parse::<f32>(),
+                fields[offset + 3].parse::<f32>(),
+                fields[offset + 4].parse::<f32>(),
+            ) else {
+                valid = false;
+                break;
+            };
+            band.on = on;
+            band.kind = kind.clamp(0, 5);
+            band.frequency = frequency.clamp(0.0, 1.0);
+            band.gain = gain.clamp(0.0, 1.0);
+            band.q = q.clamp(0.0, 1.0);
+        }
+        if !valid {
+            continue;
+        }
+
+        let (
+            Some(gate_on),
+            Ok(gate_mode),
+            Ok(gate_thr),
+            Ok(gate_range),
+            Ok(gate_attack),
+            Ok(gate_hold),
+            Ok(gate_release),
+        ) = (
+            parse_bool(fields[29]),
+            fields[30].parse::<i32>(),
+            fields[31].parse::<f32>(),
+            fields[32].parse::<f32>(),
+            fields[33].parse::<f32>(),
+            fields[34].parse::<f32>(),
+            fields[35].parse::<f32>(),
+        )
+        else {
+            continue;
+        };
+        let (
+            Some(dyn_on),
+            Ok(dyn_mode),
+            Ok(detector),
+            Ok(envelope),
+            Ok(dyn_thr),
+            Ok(ratio),
+            Ok(knee),
+            Ok(makeup),
+            Ok(dyn_attack),
+            Ok(dyn_hold),
+            Ok(dyn_release),
+            Ok(mix),
+            Some(auto),
+        ) = (
+            parse_bool(fields[36]),
+            fields[37].parse::<i32>(),
+            fields[38].parse::<i32>(),
+            fields[39].parse::<i32>(),
+            fields[40].parse::<f32>(),
+            fields[41].parse::<i32>(),
+            fields[42].parse::<f32>(),
+            fields[43].parse::<f32>(),
+            fields[44].parse::<f32>(),
+            fields[45].parse::<f32>(),
+            fields[46].parse::<f32>(),
+            fields[47].parse::<f32>(),
+            parse_bool(fields[48]),
+        )
+        else {
+            continue;
+        };
+        let processing = ChannelProcessing {
+            seen: false,
+            trim: trim.clamp(0.0, 1.0),
+            invert,
+            pan: pan.clamp(0.0, 1.0),
+            dca_mask: dca_mask & 0xff,
+            mute_mask: mute_mask & 0x3f,
+            gate: GateState {
+                on: gate_on,
+                mode: gate_mode.clamp(0, 4),
+                threshold: gate_thr.clamp(0.0, 1.0),
+                range: gate_range.clamp(0.0, 1.0),
+                attack: gate_attack.clamp(0.0, 1.0),
+                hold: gate_hold.clamp(0.0, 1.0),
+                release: gate_release.clamp(0.0, 1.0),
+            },
+            dynamics: DynamicsState {
+                on: dyn_on,
+                mode: dyn_mode.clamp(0, 1),
+                detector: detector.clamp(0, 1),
+                envelope: envelope.clamp(0, 1),
+                threshold: dyn_thr.clamp(0.0, 1.0),
+                ratio: ratio.clamp(0, 11),
+                knee: knee.clamp(0.0, 1.0),
+                makeup: makeup.clamp(0.0, 1.0),
+                attack: dyn_attack.clamp(0.0, 1.0),
+                hold: dyn_hold.clamp(0.0, 1.0),
+                release: dyn_release.clamp(0.0, 1.0),
+                mix: mix.clamp(0.0, 1.0),
+                auto,
+            },
+        };
+        presets.push(ChannelPreset {
+            name: fields[0].to_owned(),
+            eq,
+            processing,
+        });
+    }
+    presets
+}
+
+fn save_channel_presets(presets: &[ChannelPreset]) {
+    let Some(path) = channel_presets_path() else {
+        return;
+    };
+    let Some(parent) = path.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let mut contents = String::new();
+    for preset in presets {
+        let name = preset
+            .name
+            .replace(['\t', '\r', '\n'], " ")
+            .trim()
+            .to_owned();
+        if name.is_empty() {
+            continue;
+        }
+        let eq = &preset.eq;
+        let p = &preset.processing;
+        contents.push_str(&format!(
+            "{}\t{}\t{}\t{:.6}",
+            name,
+            u8::from(eq.eq_on),
+            u8::from(eq.hpf_on),
+            eq.hpf
+        ));
+        for band in eq.bands {
+            contents.push_str(&format!(
+                "\t{}\t{}\t{:.6}\t{:.6}\t{:.6}",
+                u8::from(band.on),
+                band.kind,
+                band.frequency,
+                band.gain,
+                band.q
+            ));
+        }
+        contents.push_str(&format!(
+            "\t{:.6}\t{}\t{:.6}\t{}\t{}",
+            p.trim,
+            u8::from(p.invert),
+            p.pan,
+            p.dca_mask,
+            p.mute_mask
+        ));
+        contents.push_str(&format!(
+            "\t{}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}",
+            u8::from(p.gate.on),
+            p.gate.mode,
+            p.gate.threshold,
+            p.gate.range,
+            p.gate.attack,
+            p.gate.hold,
+            p.gate.release
+        ));
+        contents.push_str(&format!(
+            "\t{}\t{}\t{}\t{}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}\n",
+            u8::from(p.dynamics.on),
+            p.dynamics.mode,
+            p.dynamics.detector,
+            p.dynamics.envelope,
+            p.dynamics.threshold,
+            p.dynamics.ratio,
+            p.dynamics.knee,
+            p.dynamics.makeup,
+            p.dynamics.attack,
+            p.dynamics.hold,
+            p.dynamics.release,
+            p.dynamics.mix,
+            u8::from(p.dynamics.auto)
+        ));
+    }
+    let _ = std::fs::write(path, contents);
+}
+
 fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
     send_packet(socket, mixer, "/xremote", None);
     request_all_state(socket, mixer);
@@ -712,6 +2094,27 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
                     }
                 }
             }
+            Ok(Command::RequestEq(channel)) => {
+                if (1..=CHANNELS).contains(&channel) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_channel_eq(sock, address, channel);
+                    }
+                }
+            }
+            Ok(Command::RequestChannelProcessing(channel)) => {
+                if (1..=CHANNELS).contains(&channel) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_channel_processing(sock, address, channel);
+                    }
+                }
+            }
+            Ok(Command::RequestBusEq(bus)) => {
+                if (1..=BUSES).contains(&bus) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_bus_eq(sock, address, bus);
+                    }
+                }
+            }
             Ok(Command::Send(path, value)) => {
                 if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
                     send_packet(sock, address, &path, Some(value));
@@ -767,7 +2170,18 @@ fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
 
 struct X32App {
     strips: Vec<Strip>,
+    channel_eq: Vec<ChannelEq>,
+    bus_eq: Vec<BusEq>,
+    channel_processing: Vec<ChannelProcessing>,
     send_strips: Vec<Strip>,
+    eq_presets: Vec<EqPreset>,
+    selected_eq_preset: usize,
+    selected_eq_band: usize,
+    new_eq_preset_name: String,
+    selected_bus_eq_band: usize,
+    channel_presets: Vec<ChannelPreset>,
+    selected_channel_preset: usize,
+    new_channel_preset_name: String,
     routes: Vec<OutputRoute>,
     host: String,
     port: String,
@@ -778,6 +2192,12 @@ struct X32App {
     sends_on_fader: bool,
     settings: UiSettings,
     settings_open: bool,
+    eq_open: Option<usize>,
+    bus_eq_open: Option<usize>,
+    selected_processing_channel: usize,
+    preamp_open: Option<usize>,
+    gate_open: Option<usize>,
+    dynamics_open: Option<usize>,
     commands: Sender<Command>,
     events: Receiver<Event>,
     last_fader_send: Vec<Instant>,
@@ -798,10 +2218,23 @@ impl X32App {
         }
         let strips = all_strips();
         let settings = load_ui_settings();
+        let eq_presets = load_eq_presets();
+        let channel_presets = load_channel_presets();
         Self {
             last_fader_send: vec![Instant::now(); strips.len() + send_strips.len()],
             strips,
+            channel_eq: (0..CHANNELS).map(|_| ChannelEq::new()).collect(),
+            bus_eq: (0..BUSES).map(|_| BusEq::new()).collect(),
+            channel_processing: (0..CHANNELS).map(|_| ChannelProcessing::new()).collect(),
             send_strips,
+            eq_presets,
+            selected_eq_preset: 0,
+            selected_eq_band: 0,
+            new_eq_preset_name: String::new(),
+            selected_bus_eq_band: 0,
+            channel_presets,
+            selected_channel_preset: 0,
+            new_channel_preset_name: String::new(),
             routes: all_routes(),
             host: DEFAULT_HOST.into(),
             port: DEFAULT_PORT.to_string(),
@@ -812,6 +2245,12 @@ impl X32App {
             sends_on_fader: false,
             settings,
             settings_open: false,
+            eq_open: None,
+            bus_eq_open: None,
+            selected_processing_channel: 0,
+            preamp_open: None,
+            gate_open: None,
+            dynamics_open: None,
             commands: command_tx,
             events: event_rx,
         }
@@ -879,6 +2318,21 @@ impl X32App {
                 _ => {}
             }
             return;
+        }
+        if let Some(channel) = path
+            .strip_prefix("/ch/")
+            .and_then(|rest| rest.get(..2))
+            .and_then(|number| number.parse::<usize>().ok())
+        {
+            apply_channel_eq_message(&mut self.channel_eq, channel, path, &value);
+            apply_channel_processing_message(&mut self.channel_processing, channel, path, &value);
+        }
+        if let Some(bus) = path
+            .strip_prefix("/bus/")
+            .and_then(|rest| rest.get(..2))
+            .and_then(|number| number.parse::<usize>().ok())
+        {
+            apply_bus_eq_message(&mut self.bus_eq, bus, path, &value);
         }
         for route in &mut self.routes {
             let matched = if path == route.source_path() {
@@ -1069,6 +2523,12 @@ impl X32App {
         let fader_path = channel.fader_path();
         let on_path = channel.on_path();
         let solo_path = channel.solo_path();
+        let channel_kind = channel.kind;
+        let channel_number = channel.number;
+        let show_eq_button =
+            matches!(channel_kind, StripKind::Input | StripKind::Bus) && !send_mode;
+        let mut open_eq = false;
+        let mut open_bus_eq = false;
         let card = glass_frame(14, Color32::from_rgba_premultiplied(249, 252, 253, 248));
         let command_sender = self.commands.clone();
         card.show(ui, |ui| {
@@ -1105,6 +2565,24 @@ impl X32App {
                     .strong()
                     .color(Color32::from_rgb(25, 38, 45)),
                 );
+                if show_eq_button {
+                    ui.add_space(6.0);
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("EQ").strong().color(ACCENT))
+                                .corner_radius(7)
+                                .min_size(Vec2::new(strip_width - 20.0, 38.0)),
+                        )
+                        .on_hover_text("Abrir EQ de este canal")
+                        .clicked()
+                    {
+                        if channel_kind == StripKind::Input {
+                            open_eq = true;
+                        } else {
+                            open_bus_eq = true;
+                        }
+                    }
+                }
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(5.0);
@@ -1246,6 +2724,582 @@ impl X32App {
                 }
             });
         });
+        if open_eq {
+            self.eq_open = Some(index);
+            let _ = command_sender.send(Command::RequestEq(channel_number));
+            let _ = command_sender.send(Command::RequestChannelProcessing(channel_number));
+        }
+        if open_bus_eq {
+            self.bus_eq_open = Some(channel_number - 1);
+            let _ = command_sender.send(Command::RequestBusEq(channel_number));
+        }
+    }
+
+    fn bus_eq_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.bus_eq_open else { return; };
+        let Some(bus_strip) = self.strips.iter().find(|strip| strip.kind == StripKind::Bus && strip.number == index + 1) else {
+            self.bus_eq_open = None;
+            return;
+        };
+        let title = format!("EQ de bus · {}", bus_strip.short_label());
+        let bus_number = index + 1;
+        let connected = self.online;
+        let commands = self.commands.clone();
+        let mut selected_band = self.selected_bus_eq_band.min(5);
+        let mut keep_open = true;
+        let state = &mut self.bus_eq[index];
+        egui::Window::new(title)
+            .open(&mut keep_open)
+            .resizable(true)
+            .default_size([900.0, 700.0])
+            .min_width(560.0)
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let sync_text = if state.seen { "Sincronizado con la mesa" } else { "Valores locales · aún sin sincronizar" };
+                    ui.label(RichText::new(sync_text).color(if state.seen { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    if ui.add_enabled(connected, egui::Button::new("Leer de la mesa")).clicked() {
+                        let _ = commands.send(Command::RequestBusEq(bus_number));
+                    }
+                });
+                let old_on = state.on;
+                ui.checkbox(&mut state.on, "Ecualizador activado");
+                if old_on != state.on && connected {
+                    let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/on"), OscValue::Int(i32::from(state.on))));
+                }
+                ui.separator();
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on);
+                if let Some(selected) = selected { selected_band = selected; }
+                if let Some(EqGraphEdit::Band { index, frequency, gain }) = edit {
+                    if let Some(band) = state.bands.get_mut(index) {
+                        band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                        band.gain = eq_gain_to_raw(gain);
+                        selected_band = index;
+                        if connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                        }
+                    }
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Selecciona banda").strong());
+                    for band_index in 0..state.bands.len() {
+                        if ui.selectable_label(selected_band == band_index, format!("Banda {}", band_index + 1)).clicked() {
+                            selected_band = band_index;
+                        }
+                    }
+                });
+                let band = &mut state.bands[selected_band];
+                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(format!("Banda {}", selected_band + 1));
+                        let old = band.on;
+                        ui.checkbox(&mut band.on, "Activa");
+                        if old != band.on && connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/on", selected_band + 1), OscValue::Int(i32::from(band.on))));
+                        }
+                        let old = band.kind;
+                        egui::ComboBox::from_id_salt(("bus_eq_type", bus_number, selected_band))
+                            .selected_text(eq_band_type_name(band.kind))
+                            .show_ui(ui, |ui| {
+                                for kind in 0..=5 { ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind)); }
+                            });
+                        if old != band.kind && connected {
+                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/type", selected_band + 1), OscValue::Int(band.kind)));
+                        }
+                    });
+                    ui.columns(2, |columns| {
+                        let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+                        if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                            band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency))); }
+                        }
+                        let mut gain = eq_gain_from_raw(band.gain);
+                        if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                            band.gain = eq_gain_to_raw(gain);
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain))); }
+                        }
+                    });
+                    let mut q = eq_q_from_raw(band.q);
+                    if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                        band.q = eq_q_to_raw(q);
+                        if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q))); }
+                    }
+                });
+            });
+        if !keep_open { self.bus_eq_open = None; }
+        self.selected_bus_eq_band = selected_band;
+    }
+    fn preamp_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.preamp_open else {
+            return;
+        };
+        let Some(channel) = self.strips.get(index) else {
+            self.preamp_open = None;
+            return;
+        };
+        let channel_number = channel.number;
+        let title = format!(
+            "CANAL / PREAMP - {} - {}",
+            channel.short_label(),
+            channel.name
+        );
+        let connected = self.online;
+        let commands = self.commands.clone();
+        let mut keep_open = true;
+        let process = &mut self.channel_processing[index];
+        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(430.0).show(ctx, |ui| {
+            ui.label("Trim digital (solo tiene efecto en fuentes digitales)");
+            let mut trim = linear_from_raw(process.trim, -18.0, 18.0);
+            let old_trim = trim;
+            ui.add(egui::Slider::new(&mut trim, -18.0..=18.0).step_by(0.25).suffix(" dB").text("Trim"));
+            if (trim - old_trim).abs() > 0.001 {
+                process.trim = linear_to_raw(trim, -18.0, 18.0);
+                if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/trim"), OscValue::Float(process.trim))); }
+            }
+            let old_invert = process.invert;
+            ui.checkbox(&mut process.invert, "Invertir polaridad");
+            if old_invert != process.invert && connected {
+                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/invert"), OscValue::Int(i32::from(process.invert))));
+            }
+            let mut pan = linear_from_raw(process.pan, -100.0, 100.0);
+            let old_pan = pan;
+            ui.add(egui::Slider::new(&mut pan, -100.0..=100.0).step_by(2.0).text("Panorama").custom_formatter(|value, _| if value.abs() < 1.0 { "Centro".into() } else if value < 0.0 { format!("L {:.0}%", value.abs()) } else { format!("R {:.0}%", value) }));
+            if (pan - old_pan).abs() > 0.01 {
+                process.pan = linear_to_raw(pan, -100.0, 100.0);
+                if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/mix/pan"), OscValue::Float(process.pan))); }
+            }
+            ui.separator();
+            ui.label(RichText::new("ASIGNACION A GRUPOS").strong().color(ACCENT));
+            ui.horizontal_wrapped(|ui| {
+                for group in 0..DCAS {
+                    let bit = 1_i32 << group;
+                    let mut assigned = process.dca_mask & bit != 0;
+                    if ui.checkbox(&mut assigned, format!("DCA {}", group + 1)).changed() {
+                        if assigned { process.dca_mask |= bit; } else { process.dca_mask &= !bit; }
+                        if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/grp/dca"), OscValue::Int(process.dca_mask))); }
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                for group in 0..6 {
+                    let bit = 1_i32 << group;
+                    let mut assigned = process.mute_mask & bit != 0;
+                    if ui.checkbox(&mut assigned, format!("Mute Group {}", group + 1)).changed() {
+                        if assigned { process.mute_mask |= bit; } else { process.mute_mask &= !bit; }
+                        if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/grp/mute"), OscValue::Int(process.mute_mask))); }
+                    }
+                }
+            });
+            ui.separator();
+            ui.label("La ganancia analógica y +48 V dependen del preamplificador físico asociado al canal. Se dejan fuera de esta pantalla para evitar cambiar una entrada equivocada.");
+            if !process.seen { ui.colored_label(Color32::from_rgb(151, 92, 0), "Aún no se han leído valores de la mesa."); }
+        });
+        if !keep_open {
+            self.preamp_open = None;
+        }
+    }
+
+    fn gate_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.gate_open else { return };
+        let Some(channel) = self.strips.get(index) else {
+            self.gate_open = None;
+            return;
+        };
+        let channel_number = channel.number;
+        let title = format!("GATE - {} - {}", channel.short_label(), channel.name);
+        let connected = self.online;
+        let commands = self.commands.clone();
+        let mut keep_open = true;
+        let process_seen = self.channel_processing[index].seen;
+        let gate = &mut self.channel_processing[index].gate;
+        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(490.0).show(ctx, |ui| {
+            let old_on = gate.on;
+            ui.checkbox(&mut gate.on, "Gate activado");
+            if old_on != gate.on && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/on"), OscValue::Int(i32::from(gate.on)))); }
+
+            let modes = ["Expander 2:1", "Expander 3:1", "Expander 4:1", "Gate", "Duck"];
+            let old_mode = gate.mode;
+            egui::ComboBox::from_id_salt(("gate_mode", channel_number)).selected_text(modes[gate.mode.clamp(0, 4) as usize]).show_ui(ui, |ui| {
+                for (value, label) in modes.iter().enumerate() { ui.selectable_value(&mut gate.mode, value as i32, *label); }
+            });
+            if old_mode != gate.mode && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/mode"), OscValue::Int(gate.mode))); }
+
+            let mut threshold = linear_from_raw(gate.threshold, -80.0, 0.0);
+            let old = threshold;
+            ui.add(egui::Slider::new(&mut threshold, -80.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
+            if (threshold - old).abs() > 0.001 { gate.threshold = linear_to_raw(threshold, -80.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/thr"), OscValue::Float(gate.threshold))); } }
+
+            let mut range = linear_from_raw(gate.range, 3.0, 60.0); let old = range;
+            ui.add(egui::Slider::new(&mut range, 3.0..=60.0).suffix(" dB").text("Range"));
+            if (range - old).abs() > 0.001 { gate.range = linear_to_raw(range, 3.0, 60.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/range"), OscValue::Float(gate.range))); } }
+
+            let mut attack = linear_from_raw(gate.attack, 0.0, 120.0); let old = attack;
+            ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
+            if (attack - old).abs() > 0.001 { gate.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/attack"), OscValue::Float(gate.attack))); } }
+
+            let mut hold = logarithmic_from_raw(gate.hold, 0.02, 2_000.0); let old = hold;
+            ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
+            if (hold - old).abs() > 0.001 { gate.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/hold"), OscValue::Float(gate.hold))); } }
+
+            let mut release = logarithmic_from_raw(gate.release, 5.0, 4_000.0); let old = release;
+            ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
+            if (release - old).abs() > 0.001 { gate.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/release"), OscValue::Float(gate.release))); } }
+            if !process_seen { ui.colored_label(Color32::from_rgb(151, 92, 0), "Valores locales de inicio; conecta la mesa para leer el canal antes de editarlo."); }
+        });
+        if !keep_open {
+            self.gate_open = None;
+        }
+    }
+
+    fn dynamics_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.dynamics_open else {
+            return;
+        };
+        let Some(channel) = self.strips.get(index) else {
+            self.dynamics_open = None;
+            return;
+        };
+        let channel_number = channel.number;
+        let title = format!("DINAMICA - {} - {}", channel.short_label(), channel.name);
+        let connected = self.online;
+        let commands = self.commands.clone();
+        let mut keep_open = true;
+        let dyns = &mut self.channel_processing[index].dynamics;
+        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(500.0).show(ctx, |ui| {
+            let old_on = dyns.on; ui.checkbox(&mut dyns.on, "Dinámica activada");
+            if old_on != dyns.on && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/on"), OscValue::Int(i32::from(dyns.on)))); }
+            ui.horizontal(|ui| {
+                let old = dyns.mode;
+                egui::ComboBox::from_id_salt(("dyn_mode", channel_number)).selected_text(["Compresor", "Expansor"][dyns.mode.clamp(0, 1) as usize]).show_ui(ui, |ui| { ui.selectable_value(&mut dyns.mode, 0, "Compresor"); ui.selectable_value(&mut dyns.mode, 1, "Expansor"); });
+                if old != dyns.mode && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mode"), OscValue::Int(dyns.mode))); }
+                let old = dyns.detector;
+                egui::ComboBox::from_id_salt(("dyn_detector", channel_number)).selected_text(["Peak", "RMS"][dyns.detector.clamp(0, 1) as usize]).show_ui(ui, |ui| { ui.selectable_value(&mut dyns.detector, 0, "Peak"); ui.selectable_value(&mut dyns.detector, 1, "RMS"); });
+                if old != dyns.detector && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/det"), OscValue::Int(dyns.detector))); }
+            });
+
+            let mut threshold = linear_from_raw(dyns.threshold, -60.0, 0.0); let old = threshold;
+            ui.add(egui::Slider::new(&mut threshold, -60.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
+            if (threshold - old).abs() > 0.001 { dyns.threshold = linear_to_raw(threshold, -60.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/thr"), OscValue::Float(dyns.threshold))); } }
+
+            const RATIOS: [&str; 12] = ["1.1:1", "1.3:1", "1.5:1", "2:1", "2.5:1", "3:1", "4:1", "5:1", "7:1", "10:1", "20:1", "100:1"];
+            let old = dyns.ratio;
+            egui::ComboBox::from_id_salt(("dyn_ratio", channel_number)).selected_text(format!("Ratio {}", RATIOS[dyns.ratio.clamp(0, 11) as usize])).show_ui(ui, |ui| { for (index, label) in RATIOS.iter().enumerate() { ui.selectable_value(&mut dyns.ratio, index as i32, *label); } });
+            if old != dyns.ratio && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/ratio"), OscValue::Int(dyns.ratio))); }
+
+            let mut knee = linear_from_raw(dyns.knee, 0.0, 5.0); let old = knee;
+            ui.add(egui::Slider::new(&mut knee, 0.0..=5.0).suffix(" dB").text("Knee"));
+            if (knee - old).abs() > 0.001 { dyns.knee = linear_to_raw(knee, 0.0, 5.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/knee"), OscValue::Float(dyns.knee))); } }
+
+            let mut makeup = linear_from_raw(dyns.makeup, 0.0, 24.0); let old = makeup;
+            ui.add(egui::Slider::new(&mut makeup, 0.0..=24.0).step_by(0.5).suffix(" dB").text("Make-up"));
+            if (makeup - old).abs() > 0.001 { dyns.makeup = linear_to_raw(makeup, 0.0, 24.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mgain"), OscValue::Float(dyns.makeup))); } }
+
+            let mut attack = linear_from_raw(dyns.attack, 0.0, 120.0); let old = attack;
+            ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
+            if (attack - old).abs() > 0.001 { dyns.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/attack"), OscValue::Float(dyns.attack))); } }
+
+            let mut hold = logarithmic_from_raw(dyns.hold, 0.02, 2_000.0); let old = hold;
+            ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
+            if (hold - old).abs() > 0.001 { dyns.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/hold"), OscValue::Float(dyns.hold))); } }
+
+            let mut release = logarithmic_from_raw(dyns.release, 5.0, 4_000.0); let old = release;
+            ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
+            if (release - old).abs() > 0.001 { dyns.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/release"), OscValue::Float(dyns.release))); } }
+
+            let mut mix = linear_from_raw(dyns.mix, 0.0, 100.0); let old = mix;
+            ui.add(egui::Slider::new(&mut mix, 0.0..=100.0).suffix(" %").text("Mezcla paralela"));
+            if (mix - old).abs() > 0.001 { dyns.mix = linear_to_raw(mix, 0.0, 100.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mix"), OscValue::Float(dyns.mix))); } }
+            ui.label("La compresión y el make-up afectan al nivel. Compara con el mismo volumen percibido.");
+        });
+        if !keep_open {
+            self.dynamics_open = None;
+        }
+    }
+
+    fn eq_window(&mut self, ctx: &egui::Context) {
+        let Some(channel_index) = self.eq_open else {
+            return;
+        };
+        let Some(channel) = self.strips.get(channel_index) else {
+            self.eq_open = None;
+            return;
+        };
+        let title = format!("EQ - {} - {}", channel.short_label(), channel.name);
+        let channel_number = channel.number;
+        let mut keep_open = true;
+        let connected = self.online;
+        let commands = self.commands.clone();
+        // Clone the small preset list so saving a custom preset in the window
+        // does not conflict with the UI's read-only list borrow.
+        let presets = self.eq_presets.clone();
+        let channel_presets = self.channel_presets.clone();
+        let mut selected_preset = self.selected_eq_preset.min(presets.len().saturating_sub(1));
+        let mut selected_band = self.selected_eq_band.min(3);
+        let eq = &mut self.channel_eq[channel_index];
+        let processing = &mut self.channel_processing[channel_index];
+
+        egui::Window::new(title)
+            .open(&mut keep_open)
+            .resizable(true)
+            .default_size([840.0, 650.0])
+            .min_width(520.0)
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(if eq.seen {
+                            "Sincronizado con la mesa"
+                        } else if connected {
+                            "Esperando lectura de la mesa"
+                        } else {
+                            "Edición local · pendiente de sincronizar"
+                        })
+                        .size(12.0)
+                        .color(if eq.seen { ACCENT } else { Color32::from_rgb(140, 96, 0) }),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add_enabled(connected, egui::Button::new("Recargar EQ"))
+                            .clicked()
+                        {
+                            let _ = commands.send(Command::RequestEq(channel_number));
+                        }
+                    });
+                });
+
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    let old_eq_on = eq.eq_on;
+                    ui.add_enabled_ui(true, |ui| {
+                        ui.checkbox(&mut eq.eq_on, "EQ activado")
+                            .on_hover_text("Activalo y desactivalo para comparar con y sin EQ. Compara a volumen similar: mas fuerte puede parecer mejor sin serlo.");
+                    });
+                    if old_eq_on != eq.eq_on {
+                        let _ = commands.send(Command::Send(
+                            format!("/ch/{channel_number:02}/eq/on"),
+                            OscValue::Int(i32::from(eq.eq_on)),
+                        ));
+                    }
+
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                let hpf_frequency = eq.hpf_on.then(|| eq_frequency_from_raw(eq.hpf, 20.0, 400.0));
+                let (graph_edit, selected) = draw_eq_graph(ui, &eq.bands, hpf_frequency, selected_band, eq.eq_on);
+                if let Some(selected) = selected { selected_band = selected; }
+                match graph_edit {
+                    Some(EqGraphEdit::Band { index, frequency, gain }) => {
+                        if let Some(band) = eq.bands.get_mut(index) {
+                            band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                            band.gain = eq_gain_to_raw(gain);
+                            selected_band = index;
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                        }
+                    }
+                    Some(EqGraphEdit::Hpf { frequency }) => {
+                        eq.hpf = eq_frequency_to_raw(frequency, 20.0, 400.0);
+                        let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf)));
+                    }
+                    None => {}
+                }
+
+                ui.collapsing("Presets de ecualización y canal", |ui| {
+                ui.add_space(8.0);
+                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Preset de partida").strong());
+                        egui::ComboBox::from_id_salt("channel_eq_preset")
+                            .width(230.0)
+                            .selected_text(
+                                presets
+                                    .get(selected_preset)
+                                    .map(|preset| preset.name.as_str())
+                                    .unwrap_or("Plano"),
+                            )
+                            .show_ui(ui, |ui| {
+                                for (index, preset) in presets.iter().enumerate() {
+                                    ui.selectable_value(
+                                        &mut selected_preset,
+                                        index,
+                                        &preset.name,
+                                    );
+                                }
+                            });
+                        self.selected_eq_preset = selected_preset;
+                        if ui
+                            .add(
+                                egui::Button::new("Aplicar a este canal")
+                                    .fill(ACCENT)
+                                    .corner_radius(7),
+                            )
+                            .clicked()
+                        {
+                            if let Some(preset) = presets.get(selected_preset) {
+                                *eq = preset.state.clone();
+                                eq.seen = true;
+                                for (path, value) in channel_eq_messages(channel_number, eq) {
+                                    let _ = commands.send(Command::Send(path, value));
+                                }
+                            }
+                        }
+                    });
+                    ui.label(
+                        RichText::new("Son puntos de partida: cada voz, instrumento, micro y sala responde distinto. Escucha y ajusta antes de dejarlo en la mezcla.")
+                            .size(12.0)
+                            .color(Color32::from_rgb(66, 87, 96)),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.new_eq_preset_name)
+                                .hint_text("Nombre para guardar este EQ")
+                                .desired_width(235.0),
+                        );
+                        if ui
+                            .add_enabled(
+                                !self.new_eq_preset_name.trim().is_empty(),
+                                egui::Button::new("Guardar como preset"),
+                            )
+                            .clicked()
+                        {
+                            let name = self.new_eq_preset_name.trim().to_owned();
+                            if !name.is_empty() {
+                                self.eq_presets.push(EqPreset {
+                                    name,
+                                    built_in: false,
+                                    state: eq.clone(),
+                                });
+                                self.selected_eq_preset = self.eq_presets.len() - 1;
+                                save_custom_eq_presets(&self.eq_presets);
+                                self.new_eq_preset_name.clear();
+                            }
+                        }
+                    });
+                });
+
+                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("PRESET DE CANAL").strong().color(ACCENT));
+                        let mut selected = self.selected_channel_preset.min(channel_presets.len().saturating_sub(1));
+                        egui::ComboBox::from_id_salt("full_channel_preset")
+                            .width(220.0)
+                            .selected_text(channel_presets.get(selected).map(|preset| preset.name.as_str()).unwrap_or("Sin presets guardados"))
+                            .show_ui(ui, |ui| {
+                                for (index, preset) in channel_presets.iter().enumerate() {
+                                    ui.selectable_value(&mut selected, index, &preset.name);
+                                }
+                            });
+                        self.selected_channel_preset = selected;
+                        if ui.add_enabled(!channel_presets.is_empty(), egui::Button::new("Aplicar a este canal").fill(ACCENT).corner_radius(7)).clicked() {
+                            if let Some(preset) = channel_presets.get(selected) {
+                                *eq = preset.eq.clone();
+                                eq.seen = true;
+                                *processing = preset.processing;
+                                processing.seen = true;
+                                for (path, value) in channel_eq_messages(channel_number, eq).into_iter().chain(channel_processing_messages(channel_number, processing)) {
+                                    let _ = commands.send(Command::Send(path, value));
+                                }
+                            }
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.new_channel_preset_name).hint_text("Guardar canal: voz lead, teclado L...").desired_width(255.0));
+                        if ui.add_enabled(!self.new_channel_preset_name.trim().is_empty(), egui::Button::new("Guardar canal completo")).clicked() {
+                            let name = self.new_channel_preset_name.trim().to_owned();
+                            if !name.is_empty() {
+                                self.channel_presets.push(ChannelPreset { name, eq: eq.clone(), processing: *processing });
+                                self.selected_channel_preset = self.channel_presets.len() - 1;
+                                save_channel_presets(&self.channel_presets);
+                                self.new_channel_preset_name.clear();
+                            }
+                        }
+                    });
+                    ui.label("Incluye EQ, filtro pasa altos, trim, polaridad, panorama, gate, dinamica y grupos. No incluye fuente de entrada, envios ni fader.");
+                });
+                });
+
+                ui.separator();
+                    let old_hpf_on = eq.hpf_on;
+                    ui.add_enabled_ui(true, |ui| {
+                        ui.checkbox(&mut eq.hpf_on, "Pasa altos");
+                    });
+                    if old_hpf_on != eq.hpf_on {
+                        let _ = commands.send(Command::Send(
+                            format!("/ch/{channel_number:02}/preamp/hpon"),
+                            OscValue::Int(i32::from(eq.hpf_on)),
+                        ));
+                    }
+                    let mut hpf_hz = eq_frequency_from_raw(eq.hpf, 20.0, 400.0);
+                    let old_hpf_hz = hpf_hz;
+                    ui.add_enabled_ui(eq.hpf_on, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut hpf_hz, 20.0..=400.0)
+                                .logarithmic(true)
+                                .suffix(" Hz")
+                                .text("Corte"),
+                        );
+                    });
+                    if (hpf_hz - old_hpf_hz).abs() > 0.01 {
+                        eq.hpf = eq_frequency_to_raw(hpf_hz, 20.0, 400.0);
+                        let _ = commands.send(Command::Send(
+                            format!("/ch/{channel_number:02}/preamp/hpf"),
+                            OscValue::Float(eq.hpf),
+                        ));
+                    }
+                });
+
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("BANDAS").strong().color(ACCENT));
+                    for band_index in 0..eq.bands.len() {
+                        if ui.selectable_label(selected_band == band_index, format!("Banda {}", band_index + 1)).clicked() {
+                            selected_band = band_index;
+                        }
+                    }
+                });
+                let band = &mut eq.bands[selected_band];
+                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(format!("Banda {}", selected_band + 1));
+                        let old_on = band.on;
+                        ui.checkbox(&mut band.on, "Activa");
+                        if old_on != band.on {
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/on", selected_band + 1), OscValue::Int(i32::from(band.on))));
+                        }
+                        let old_kind = band.kind;
+                        egui::ComboBox::from_id_salt(("eq_band_type", channel_number, selected_band))
+                            .selected_text(eq_band_type_name(band.kind))
+                            .show_ui(ui, |ui| {
+                                for kind in 0..=5 { ui.selectable_value(&mut band.kind, kind, eq_band_type_name(kind)); }
+                            });
+                        if old_kind != band.kind {
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/type", selected_band + 1), OscValue::Int(band.kind)));
+                        }
+                    });
+                    ui.add_enabled_ui(band.on, |ui| {
+                        ui.columns(2, |columns| {
+                            let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
+                            if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                                band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency)));
+                            }
+                            let mut gain = eq_gain_from_raw(band.gain);
+                            if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                                band.gain = eq_gain_to_raw(gain);
+                                let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain)));
+                            }
+                        });
+                        let mut q = eq_q_from_raw(band.q);
+                        if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                            band.q = eq_q_to_raw(q);
+                            let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q)));
+                        }
+                    });
+                });
+            });
+
+        if !keep_open {
+            self.eq_open = None;
+        }
+        self.selected_eq_band = selected_band;
     }
 }
 
@@ -1443,6 +3497,49 @@ impl eframe::App for X32App {
             });
             ui.add_space(12.0);
 
+            glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("PROCESADO DEL CANAL").strong().color(ACCENT));
+                    egui::ComboBox::from_id_salt("processing_channel")
+                        .selected_text(format!("{} · {}", self.strips[self.selected_processing_channel].short_label(), self.strips[self.selected_processing_channel].name))
+                        .show_ui(ui, |ui| {
+                            for (index, channel) in self.strips.iter().take(CHANNELS).enumerate() {
+                                ui.selectable_value(&mut self.selected_processing_channel, index, format!("{} · {}", channel.short_label(), channel.name));
+                            }
+                        });
+                    let target = self.selected_processing_channel;
+                    let channel_number = target + 1;
+                    if ui.add_sized([100.0, 42.0], egui::Button::new(RichText::new("CANAL").strong()).corner_radius(8)).clicked() {
+                        self.preamp_open = Some(target); self.gate_open = None; self.dynamics_open = None; self.eq_open = None;
+                        let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
+                    }
+                    if ui.add_sized([90.0, 42.0], egui::Button::new(RichText::new("GATE").strong()).corner_radius(8)).clicked() {
+                        self.gate_open = Some(target); self.preamp_open = None; self.dynamics_open = None; self.eq_open = None;
+                        let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
+                    }
+                    if ui.add_sized([110.0, 42.0], egui::Button::new(RichText::new("DINAMICA").strong()).corner_radius(8)).clicked() {
+                        self.dynamics_open = Some(target); self.preamp_open = None; self.gate_open = None; self.eq_open = None;
+                        let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
+                    }
+                    if ui.add_sized([105.0, 42.0], egui::Button::new(RichText::new("EQ · PRESETS").strong().color(Color32::WHITE)).fill(ACCENT).corner_radius(8)).clicked() {
+                        self.eq_open = Some(target); self.preamp_open = None; self.gate_open = None; self.dynamics_open = None;
+                        let _ = self.commands.send(Command::RequestEq(channel_number));
+                        let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
+                    }
+                });
+            });
+            ui.add_space(12.0);
+
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("MUTE GROUPS").strong().color(ACCENT));
+                for group in 1..=6 {
+                    if ui.add_enabled(self.online, egui::Button::new(format!("MG {group}"))).on_hover_text(format!("Alternar el grupo de mute {group}")).clicked() {
+                        let _ = self.commands.send(Command::Send(format!("/config/mute/{group}"), OscValue::Int(1)));
+                    }
+                }
+            });
+            ui.add_space(10.0);
+
             if self.settings_open {
                 glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
                     ui.label(RichText::new("TAMAÑOS DE INTERFAZ").size(14.0).strong().color(ACCENT));
@@ -1521,6 +3618,11 @@ impl eframe::App for X32App {
             });
             });
         });
+        self.bus_eq_window(&ctx);
+        self.preamp_window(&ctx);
+        self.gate_window(&ctx);
+        self.dynamics_window(&ctx);
+        self.eq_window(&ctx);
     }
 }
 
