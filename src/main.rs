@@ -4160,7 +4160,10 @@ impl eframe::App for X32App {
                 380.0,
                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 85)),
             );
-            let header_height = (ui.available_height() - 400.0).max(80.0);
+            // Use the visible, DPI-scaled egui clip rectangle, not the layout's
+            // potentially unbounded available height inside a scroll area.
+            let visible_height = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
+            let header_height = (visible_height - 400.0).max(40.0).min(visible_height);
             egui::ScrollArea::vertical().id_salt("mixer_header_scroll").max_height(header_height).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -4338,7 +4341,8 @@ impl eframe::App for X32App {
             } else {
                 let send_mode = self.layer == Layer::Buses && self.sends_on_fader;
                 let range = if send_mode { 0..CHANNELS } else { self.layer.range() };
-                let strip_height = ui.available_height();
+                // Reserve the horizontal scrollbar and spacing at the bottom.
+                let strip_height = (ui.clip_rect().bottom() - ui.cursor().top() - 20.0).max(0.0);
                 egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
