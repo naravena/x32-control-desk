@@ -16,7 +16,20 @@ const MATRICES: usize = 6;
 const MAIN_OUTPUTS: usize = 2;
 const DEFAULT_HOST: &str = "192.168.1.113";
 const DEFAULT_PORT: u16 = 10023;
-const ACCENT: Color32 = Color32::from_rgb(0, 111, 105);
+const ACCENT: Color32 = Color32::from_rgb(0, 90, 158);
+const ACCENT_HOVER: Color32 = Color32::from_rgb(0, 78, 138);
+const ACCENT_SOFT: Color32 = Color32::from_rgb(224, 240, 252);
+const CANVAS: Color32 = Color32::from_rgb(243, 246, 249);
+const SURFACE: Color32 = Color32::WHITE;
+const SURFACE_ALT: Color32 = Color32::from_rgb(248, 250, 252);
+const OUTLINE: Color32 = Color32::from_rgb(211, 218, 224);
+const TEXT_MAIN: Color32 = Color32::from_rgb(32, 31, 30);
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(80, 80, 80);
+const WARNING: Color32 = Color32::from_rgb(196, 80, 0);
+const METER_GOOD: Color32 = Color32::from_rgb(16, 124, 16);
+const METER_CAUTION: Color32 = Color32::from_rgb(202, 115, 0);
+const METER_CLIP: Color32 = Color32::from_rgb(196, 43, 28);
+const METER_TRACK: Color32 = Color32::from_rgb(226, 231, 235);
 
 #[derive(Clone, Debug)]
 enum OscValue {
@@ -463,6 +476,7 @@ struct UiSettings {
     ui_scale: f32,
     channel_width: f32,
     fader_width: f32,
+    fader_knob_diameter: f32,
     fader_height: f32,
     button_height: f32,
 }
@@ -471,8 +485,9 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             ui_scale: 1.0,
-            channel_width: 72.0,
-            fader_width: 26.0,
+            channel_width: 120.0,
+            fader_width: 44.0,
+            fader_knob_diameter: 40.0,
             fader_height: 220.0,
             button_height: 44.0,
         }
@@ -503,7 +518,7 @@ impl Layer {
             Self::Buses => "Buses / monitores",
             Self::Dca => "DCA",
             Self::MainMatrix => "Main y matrices",
-            Self::Ultranet => "ULTRANET P16",
+            Self::Ultranet => "Ultranet P16",
             Self::XlrOut => "Salidas XLR",
             Self::AuxOut => "Salidas aux.",
         }
@@ -720,6 +735,7 @@ fn load_ui_settings() -> UiSettings {
             "ui_scale" => settings.ui_scale = value.clamp(0.8, 1.5),
             "channel_width" => settings.channel_width = value.clamp(60.0, 120.0),
             "fader_width" => settings.fader_width = value.clamp(16.0, 48.0),
+            "fader_knob_diameter" => settings.fader_knob_diameter = value.clamp(18.0, 56.0),
             "fader_height" => settings.fader_height = value.clamp(150.0, 360.0),
             "button_height" => settings.button_height = value.clamp(40.0, 72.0),
             _ => {}
@@ -735,8 +751,8 @@ fn save_ui_settings(settings: UiSettings) {
         return;
     }
     let contents = format!(
-        "ui_scale={:.2}\nchannel_width={:.0}\nfader_width={:.0}\nfader_height={:.0}\nbutton_height={:.0}\n",
-        settings.ui_scale, settings.channel_width, settings.fader_width, settings.fader_height, settings.button_height,
+        "ui_scale={:.2}\nchannel_width={:.0}\nfader_width={:.0}\nfader_knob_diameter={:.0}\nfader_height={:.0}\nbutton_height={:.0}\n",
+        settings.ui_scale, settings.channel_width, settings.fader_width, settings.fader_knob_diameter, settings.fader_height, settings.button_height,
     );
     let _ = std::fs::write(path, contents);
 }
@@ -1656,12 +1672,12 @@ fn draw_eq_graph(
         egui::Sense::click_and_drag(),
     );
     let painter = ui.painter_at(outer);
-    painter.rect_filled(outer, 9.0, Color32::from_rgb(18, 30, 38));
+    painter.rect_filled(outer, 9.0, TEXT_MAIN);
     let plot = egui::Rect::from_min_max(
         outer.min + Vec2::new(44.0, 12.0),
         outer.max - Vec2::new(12.0, 28.0),
     );
-    let grid = Color32::from_rgb(53, 71, 79);
+    let grid = TEXT_SECONDARY;
     let labels = Color32::from_rgb(188, 203, 208);
     let freq_ticks = [20.0, 50.0, 100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0];
     for db in [-18.0_f32, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0] {
@@ -1715,13 +1731,13 @@ fn draw_eq_graph(
         let color = band_colors[index % band_colors.len()];
         painter.circle_filled(center, if index == selected_band { 9.0 } else { 7.0 }, color);
         painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(1.5, Color32::WHITE));
-        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(9.0), Color32::from_rgb(18, 30, 38));
+        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(9.0), TEXT_MAIN);
     }
     if let Some(cutoff) = hpf {
         let center = egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot));
         painter.circle_filled(center, 7.0, Color32::from_rgb(235, 239, 242));
-        painter.circle_stroke(center, 8.0, Stroke::new(2.0, Color32::from_rgb(32, 46, 55)));
-        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(9.0), Color32::from_rgb(32, 46, 55));
+        painter.circle_stroke(center, 8.0, Stroke::new(2.0, TEXT_MAIN));
+        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(9.0), TEXT_MAIN);
     }
 
     let mut edit = None;
@@ -2593,15 +2609,15 @@ impl X32App {
     }
 
     fn fx_rack_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("RACK DE EFECTOS").size(21.0).strong().color(Color32::from_rgb(27, 44, 51)));
-        ui.label(RichText::new("FX 1–4 · Delay estéreo y Hall Reverb · los retornos se mezclan en la capa FX RETURNS.").size(13.0).color(Color32::from_rgb(66, 87, 96)));
+        ui.label(RichText::new("RACK DE EFECTOS").size(21.0).strong().color(TEXT_MAIN));
+        ui.label(RichText::new("FX 1–4 · Delay estéreo y Hall Reverb · los retornos se mezclan en la capa FX RETURNS.").size(13.0).color(TEXT_SECONDARY));
         ui.add_space(12.0);
 
         ui.horizontal_wrapped(|ui| {
             for index in 0..FX_ENGINES {
                 let selected = self.selected_fx_slot == index;
                 let label = format!("FX {}{}", index + 1, if self.fx_slots[index].type_seen { "" } else { " ·" });
-                if ui.add_sized([92.0, 46.0], egui::Button::new(RichText::new(label).strong()).fill(if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) }).corner_radius(8)).clicked() {
+                if ui.add_sized([92.0, 46.0], egui::Button::new(RichText::new(label).strong()).fill(if selected { ACCENT } else { SURFACE }).corner_radius(8)).clicked() {
                     self.selected_fx_slot = index;
                     if self.online { let _ = self.commands.send(Command::RequestFx(index + 1)); }
                 }
@@ -2615,11 +2631,11 @@ impl X32App {
         {
             let slot = &mut self.fx_slots[selected];
             ui.add_space(10.0);
-            glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+            glass_frame(12, SURFACE).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let synced = slot.type_seen && slot.source_seen && slot.parameters_seen[..fx_expected_parameters(slot.effect_type)].iter().all(|seen| *seen);
                     let status = if synced { "Sincronizado" } else if connected { "Leyendo parámetros del slot" } else { "Desconectado · conecta la mesa para leer y controlar este slot" };
-                    ui.label(RichText::new(status).color(if synced { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    ui.label(RichText::new(status).color(if synced { ACCENT } else { WARNING }));
                     if ui.add_enabled(connected, egui::Button::new("Leer slot de la mesa")).clicked() {
                         slot.parameters_seen = [false; 12];
                         slot.type_seen = false;
@@ -2674,7 +2690,7 @@ impl X32App {
                 let ready = slot.parameters_seen[..fx_expected_parameters(slot.effect_type)].iter().all(|seen| *seen);
                 if slot.effect_type == 10 {
                     ui.label(RichText::new("STEREO DELAY").strong().color(ACCENT));
-                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    if !ready { ui.colored_label(WARNING, "Lee el slot conectado antes de modificar parámetros."); }
                     ui.add_enabled_ui(ready, |ui| {
                         for (index, label, options) in [(2, "Modo", DLY_MODES), (3, "Factor L", DLY_FACTORS), (4, "Factor R", DLY_FACTORS)] {
                             let mut value = fx_enum_selected(slot, index, options);
@@ -2707,7 +2723,7 @@ impl X32App {
                 } else if slot.effect_type == 0 || slot.effect_type == 5 {
                     let specs = if slot.effect_type == 0 { HALL_REVERB_PARAMS } else { PLATE_REVERB_PARAMS };
                     ui.label(RichText::new(fx_type_name(slot.effect_type).to_uppercase()).strong().color(ACCENT));
-                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    if !ready { ui.colored_label(WARNING, "Lee el slot conectado antes de modificar parámetros."); }
                     ui.add_enabled_ui(ready, |ui| {
                         ui.columns(2, |columns| {
                             for (index, spec) in specs.iter().enumerate() {
@@ -2723,7 +2739,7 @@ impl X32App {
                     });
                 } else if slot.effect_type == 13 {
                     ui.label(RichText::new("STEREO CHORUS").strong().color(ACCENT));
-                    if !ready { ui.colored_label(Color32::from_rgb(151, 92, 0), "Lee el slot conectado antes de modificar parámetros."); }
+                    if !ready { ui.colored_label(WARNING, "Lee el slot conectado antes de modificar parámetros."); }
                     ui.add_enabled_ui(ready, |ui| {
                         ui.columns(2, |columns| {
                             for (index, spec) in STEREO_CHORUS_PARAMS.iter().enumerate() {
@@ -2738,12 +2754,12 @@ impl X32App {
                         });
                     });
                 } else {
-                    ui.colored_label(Color32::from_rgb(151, 92, 0), format!("{} (tipo {}). El editor incluye Stereo Delay, Hall/Plate Reverb y Stereo Chorus.", fx_type_name(slot.effect_type), slot.effect_type));
+                    ui.colored_label(WARNING, format!("{} (tipo {}). El editor incluye Stereo Delay, Hall/Plate Reverb y Stereo Chorus.", fx_type_name(slot.effect_type), slot.effect_type));
                 }
             });
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Los FX 1–4 se configuran aquí; los niveles de retorno y mute están en FX RETURNS.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+            ui.label(RichText::new("Los FX 1–4 se configuran aquí; los niveles de retorno y mute están en FX RETURNS.").size(14.0).color(TEXT_SECONDARY));
             if ui.button("Ir a FX RETURNS").clicked() { self.layer = Layer::FxReturns; }
         });
     }
@@ -2772,12 +2788,12 @@ impl X32App {
             RichText::new(heading)
                 .size(20.0)
                 .strong()
-                .color(Color32::from_rgb(27, 44, 51)),
+                .color(TEXT_MAIN),
         );
         ui.label(
             RichText::new(description)
                 .size(13.0)
-                .color(Color32::from_rgb(66, 87, 96)),
+                .color(TEXT_SECONDARY),
         );
         ui.add_space(10.0);
         let indices: Vec<usize> = self
@@ -2793,7 +2809,7 @@ impl X32App {
             let mut changed_tap = None;
             let mut changed_invert = None;
             let route = &mut self.routes[index];
-            glass_frame(10, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+            glass_frame(10, SURFACE).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(route.label())
@@ -2866,7 +2882,12 @@ impl X32App {
 
     fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, send_mode: bool) {
         let settings = self.settings;
-        let strip_width = settings.channel_width.clamp(60.0, 120.0);
+        // Make room for the selected fader knob. Older saved channel widths
+        // must not silently prevent the accessibility control from growing.
+        let strip_width = settings
+            .channel_width
+            .clamp(60.0, 120.0)
+            .max(settings.fader_knob_diameter * 1.25 + 40.0);
         let send_bus = self.send_bus;
         let strip_count = self.strips.len();
         let last_index = if send_mode {
@@ -2895,7 +2916,16 @@ impl X32App {
         let compact = strip_width < 68.0;
         let max_height = (ui.ctx().content_rect().height() - 330.0).max(150.0);
         let meter_height = settings.fader_height.min(max_height).clamp(150.0, 360.0);
-        let fader_width = settings.fader_width.min(strip_width - 40.0).max(16.0);
+        // egui computes a circular slider handle as 0.8 × widget width.
+        // Widen the slider widget to reach the requested handle diameter while
+        // keeping the rail itself visually thin via slider_rail_height.
+        let available_fader_width = (strip_width - 40.0).max(16.0);
+        let requested_fader_width = settings
+            .fader_width
+            .max(settings.fader_knob_diameter * 1.25);
+        let fader_width = requested_fader_width
+            .min(available_fader_width)
+            .max(16.0);
         let button_height = settings.button_height.clamp(40.0, 72.0);
         let fader_path = channel.fader_path();
         let on_path = channel.on_path();
@@ -2906,7 +2936,7 @@ impl X32App {
             matches!(channel_kind, StripKind::Input | StripKind::Bus) && !send_mode;
         let mut open_eq = false;
         let mut open_bus_eq = false;
-        let card = glass_frame(14, Color32::from_rgba_premultiplied(249, 252, 253, 248));
+        let card = glass_frame(14, SURFACE);
         let command_sender = self.commands.clone();
         card.show(ui, |ui| {
             ui.set_min_width(strip_width);
@@ -2916,13 +2946,13 @@ impl X32App {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(short_label)
-                            .size(if compact { 9.0 } else { 11.0 })
-                            .color(Color32::from_rgb(72, 91, 101)),
+                            .size(if compact { 11.0 } else { 13.0 })
+                            .color(TEXT_SECONDARY),
                     );
                     let led = if channel.seen {
                         ACCENT
                     } else {
-                        Color32::from_rgb(155, 171, 177)
+                        OUTLINE
                     };
                     ui.add_space(if compact { 0.0 } else { 16.0 });
                     ui.painter().circle_filled(
@@ -2938,9 +2968,9 @@ impl X32App {
                     } else {
                         name.clone()
                     })
-                    .size(if compact { 10.0 } else { 12.0 })
+                    .size(if compact { 12.0 } else { 14.0 })
                     .strong()
-                    .color(Color32::from_rgb(25, 38, 45)),
+                    .color(TEXT_MAIN),
                 );
                 if show_eq_button {
                     ui.add_space(6.0);
@@ -2972,7 +3002,7 @@ impl X32App {
                         egui::Sense::hover(),
                     );
                     let painter = ui.painter();
-                    painter.rect_filled(meter_rect, 2.0, Color32::from_rgb(216, 225, 228));
+                    painter.rect_filled(meter_rect, 2.0, METER_TRACK);
                     let fraction = meter_fraction(channel.meter);
                     if fraction > 0.0 {
                         let fill_height = meter_rect.height() * fraction;
@@ -2982,11 +3012,11 @@ impl X32App {
                         );
                         let db = meter_db(channel.meter).unwrap_or(-60.0);
                         let color = if db >= 0.0 {
-                            Color32::from_rgb(192, 49, 56)
+                            METER_CLIP
                         } else if db >= -6.0 {
-                            Color32::from_rgb(208, 126, 14)
+                            METER_CAUTION
                         } else {
-                            Color32::from_rgb(0, 139, 107)
+                            METER_GOOD
                         };
                         painter.rect_filled(fill_rect, 2.0, color);
                     }
@@ -3016,7 +3046,7 @@ impl X32App {
                     )
                     .monospace()
                     .size(if compact { 11.0 } else { 12.0 })
-                    .color(Color32::from_rgb(49, 67, 75)),
+                    .color(TEXT_SECONDARY),
                 );
                 ui.add_space(7.0);
                 let mute_text = if send_mode {
@@ -3029,11 +3059,11 @@ impl X32App {
                     "MUTED"
                 };
                 let mute_fill = if send_mode && channel.on {
-                    Color32::from_rgb(0, 139, 107)
+                    METER_GOOD
                 } else if !send_mode && !channel.on {
-                    Color32::from_rgb(177, 45, 54)
+                    METER_CLIP
                 } else {
-                    Color32::from_rgb(223, 232, 235)
+                    OUTLINE
                 };
                 let mute_text_color = if (send_mode && channel.on) || (!send_mode && !channel.on) {
                     Color32::WHITE
@@ -3049,7 +3079,7 @@ impl X32App {
                             } else {
                                 mute_text
                             })
-                            .size(11.0)
+                            .size(14.0)
                             .strong()
                             .color(mute_text_color),
                         )
@@ -3073,7 +3103,7 @@ impl X32App {
                 let solo_fill = if channel.solo {
                     Color32::from_rgb(228, 172, 49)
                 } else {
-                    Color32::from_rgb(223, 232, 235)
+                    OUTLINE
                 };
                 if let Some(solo_path) = solo_path {
                     if ui
@@ -3081,7 +3111,7 @@ impl X32App {
                             connected,
                             egui::Button::new(
                                 RichText::new(if compact { "S" } else { "SOLO" })
-                                    .size(12.0)
+                                    .size(14.0)
                                     .strong()
                                     .color(Color32::from_rgb(36, 57, 64)),
                             )
@@ -3133,7 +3163,7 @@ impl X32App {
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let sync_text = if state.seen { "Sincronizado con la mesa" } else { "Valores locales · aún sin sincronizar" };
-                    ui.label(RichText::new(sync_text).color(if state.seen { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    ui.label(RichText::new(sync_text).color(if state.seen { ACCENT } else { WARNING }));
                     if ui.add_enabled(connected, egui::Button::new("Leer de la mesa")).clicked() {
                         let _ = commands.send(Command::RequestBusEq(bus_number));
                     }
@@ -3144,7 +3174,7 @@ impl X32App {
                     let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/on"), OscValue::Int(i32::from(state.on))));
                 }
                 ui.separator();
-                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(13.0).strong().color(ACCENT));
                 let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on);
                 if let Some(selected) = selected { selected_band = selected; }
                 if let Some(EqGraphEdit::Band { index, frequency, gain }) = edit {
@@ -3167,7 +3197,7 @@ impl X32App {
                     }
                 });
                 let band = &mut state.bands[selected_band];
-                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                glass_frame(12, SURFACE).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.heading(format!("Banda {}", selected_band + 1));
                         let old = band.on;
@@ -3270,7 +3300,7 @@ impl X32App {
             });
             ui.separator();
             ui.label("La ganancia analógica y +48 V dependen del preamplificador físico asociado al canal. Se dejan fuera de esta pantalla para evitar cambiar una entrada equivocada.");
-            if !process.seen { ui.colored_label(Color32::from_rgb(151, 92, 0), "Aún no se han leído valores de la mesa."); }
+            if !process.seen { ui.colored_label(WARNING, "Aún no se han leído valores de la mesa."); }
         });
         if !keep_open {
             self.preamp_open = None;
@@ -3322,7 +3352,7 @@ impl X32App {
             let mut release = logarithmic_from_raw(gate.release, 5.0, 4_000.0); let old = release;
             ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
             if (release - old).abs() > 0.001 { gate.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/release"), OscValue::Float(gate.release))); } }
-            if !process_seen { ui.colored_label(Color32::from_rgb(151, 92, 0), "Valores locales de inicio; conecta la mesa para leer el canal antes de editarlo."); }
+            if !process_seen { ui.colored_label(WARNING, "Valores locales de inicio; conecta la mesa para leer el canal antes de editarlo."); }
         });
         if !keep_open {
             self.gate_open = None;
@@ -3426,13 +3456,13 @@ impl X32App {
                     } else {
                         "Edición local · pendiente de sincronizar"
                     };
-                    ui.label(RichText::new(status).size(12.0).color(if eq.seen { ACCENT } else { Color32::from_rgb(151, 92, 0) }));
+                    ui.label(RichText::new(status).size(14.0).color(if eq.seen { ACCENT } else { WARNING }));
                     if ui.add_enabled(connected, egui::Button::new("Leer de la mesa")).clicked() {
                         let _ = commands.send(Command::RequestEq(channel_number));
                     }
                 });
 
-                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                glass_frame(12, SURFACE).show(ui, |ui| {
                     ui.label(RichText::new("PRESET DE EQ").strong().color(ACCENT));
                     ui.horizontal_wrapped(|ui| {
                         egui::ComboBox::from_id_salt("channel_eq_preset")
@@ -3455,7 +3485,7 @@ impl X32App {
                             }
                         }
                     });
-                    ui.label(RichText::new("Voz, coros, bombo, caja, bajo, guitarras, piano y más. Son puntos de partida: escucha y ajusta cada fuente.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    ui.label(RichText::new("Voz, coros, bombo, caja, bajo, guitarras, piano y más. Son puntos de partida: escucha y ajusta cada fuente.").size(14.0).color(TEXT_SECONDARY));
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.new_eq_preset_name).hint_text("Nombre para guardar este EQ").desired_width(240.0));
                         if ui.add_enabled(!self.new_eq_preset_name.trim().is_empty(), egui::Button::new("Guardar EQ como preset")).clicked() {
@@ -3490,7 +3520,7 @@ impl X32App {
                     }
                 });
 
-                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(11.0).strong().color(ACCENT));
+                ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(13.0).strong().color(ACCENT));
                 let hpf_frequency = eq.hpf_on.then(|| eq_frequency_from_raw(eq.hpf, 20.0, 400.0));
                 let (graph_edit, selected) = draw_eq_graph(ui, &eq.bands, hpf_frequency, selected_band, eq.eq_on);
                 if let Some(selected) = selected { selected_band = selected; }
@@ -3522,7 +3552,7 @@ impl X32App {
                     }
                 });
                 let band = &mut eq.bands[selected_band];
-                glass_frame(12, Color32::from_rgb(249, 252, 253)).show(ui, |ui| {
+                glass_frame(12, SURFACE).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.heading(format!("Banda {}", selected_band + 1));
                         let old_on = band.on;
@@ -3639,17 +3669,14 @@ fn meter_fraction(value: f32) -> f32 {
 fn glass_frame(radius: u8, fill: Color32) -> Frame {
     Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(
-            1.0,
-            Color32::from_rgba_premultiplied(94, 125, 137, 95),
-        ))
+        .stroke(Stroke::new(1.0, OUTLINE))
         .corner_radius(CornerRadius::same(radius))
-        .inner_margin(egui::Margin::same(10))
+        .inner_margin(egui::Margin::same(12))
         .shadow(egui::Shadow {
             offset: [0, 5],
-            blur: 20,
+            blur: 14,
             spread: 0,
-            color: Color32::from_black_alpha(22),
+            color: Color32::from_black_alpha(18),
         })
 }
 
@@ -3661,32 +3688,44 @@ impl eframe::App for X32App {
         ctx.set_zoom_factor(self.settings.ui_scale);
 
         let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
-        style.spacing.interact_size = Vec2::new(44.0, 42.0);
-        style.spacing.button_padding = Vec2::new(12.0, 9.0);
-        style.spacing.item_spacing = Vec2::new(10.0, 9.0);
+        style.spacing.interact_size = Vec2::new(48.0, 48.0);
+        style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
+        style.spacing.button_padding = Vec2::new(12.0, 10.0);
+        style.spacing.item_spacing = Vec2::new(8.0, 8.0);
+        style.spacing.slider_rail_height = 4.0;
         ctx.set_style_of(egui::Theme::Light, style);
 
         let mut visuals = egui::Visuals::light();
-        visuals.panel_fill = Color32::from_rgb(235, 241, 244);
-        visuals.window_fill = Color32::from_rgb(246, 249, 250);
-        visuals.widgets.noninteractive.bg_fill = Color32::from_rgb(230, 238, 241);
-        visuals.widgets.inactive.bg_fill = Color32::from_rgb(248, 251, 252);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(215, 234, 235);
-        visuals.widgets.active.bg_fill = Color32::from_rgb(0, 111, 105);
-        visuals.selection.bg_fill = Color32::from_rgb(0, 111, 105);
-        visuals.override_text_color = Some(Color32::from_rgb(30, 45, 52));
+        visuals.panel_fill = CANVAS;
+        visuals.window_fill = SURFACE;
+        visuals.extreme_bg_color = SURFACE;
+        visuals.faint_bg_color = SURFACE_ALT;
+        visuals.widgets.noninteractive.bg_fill = SURFACE_ALT;
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, OUTLINE);
+        visuals.widgets.inactive.bg_fill = SURFACE;
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.4, TEXT_MAIN);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, OUTLINE);
+        visuals.widgets.hovered.bg_fill = ACCENT_SOFT;
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.6, ACCENT_HOVER);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.2, ACCENT);
+        visuals.widgets.active.bg_fill = ACCENT;
+        visuals.widgets.active.fg_stroke = Stroke::new(1.6, Color32::WHITE);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.2, ACCENT_HOVER);
+        visuals.widgets.open.bg_fill = ACCENT_SOFT;
+        visuals.widgets.open.fg_stroke = Stroke::new(1.5, ACCENT_HOVER);
+        visuals.selection.bg_fill = ACCENT;
+        visuals.override_text_color = Some(TEXT_MAIN);
+        visuals.disabled_alpha = 0.78;
         visuals.hyperlink_color = ACCENT;
         ctx.set_visuals(visuals);
 
         egui::Panel::top("connection_header")
             .frame(
                 Frame::new()
-                    .fill(Color32::from_rgba_premultiplied(251, 253, 254, 250))
-                    .inner_margin(egui::Margin::symmetric(18, 12))
-                    .stroke(Stroke::new(
-                        1.0,
-                        Color32::from_rgba_premultiplied(95, 125, 137, 65),
-                    )),
+                    .fill(SURFACE)
+                    .inner_margin(egui::Margin::symmetric(16, 12))
+                    .stroke(Stroke::new(1.0, OUTLINE)),
             )
             .show(root_ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -3696,19 +3735,19 @@ impl eframe::App for X32App {
                             RichText::new("X32 CONTROL DESK")
                                 .size(14.0)
                                 .strong()
-                                .color(Color32::from_rgb(29, 47, 54)),
+                                .color(TEXT_MAIN),
                         );
                         ui.label(
                             RichText::new("MIXER · OSC / ETHERNET")
-                                .size(11.0)
-                                .color(Color32::from_rgb(82, 103, 113)),
+                                .size(13.0)
+                                .color(TEXT_SECONDARY),
                         );
                     });
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new("IP DE LA MESA")
-                            .size(12.0)
-                            .color(Color32::from_rgb(63, 81, 89)),
+                            .size(14.0)
+                            .color(TEXT_SECONDARY),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.host)
@@ -3717,8 +3756,8 @@ impl eframe::App for X32App {
                     );
                     ui.label(
                         RichText::new("UDP")
-                            .size(10.0)
-                            .color(Color32::from_rgb(172, 190, 197)),
+                            .size(12.0)
+                            .color(OUTLINE),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.port)
@@ -3752,7 +3791,7 @@ impl eframe::App for X32App {
                     let status_color = if self.online {
                         ACCENT
                     } else {
-                        Color32::from_rgb(151, 92, 0)
+                        WARNING
                     };
                     ui.add_space(8.0);
                     ui.painter().circle_filled(
@@ -3760,43 +3799,46 @@ impl eframe::App for X32App {
                         5.0,
                         status_color,
                     );
-                    ui.label(RichText::new(&self.status).size(12.0).color(status_color));
+                    ui.label(RichText::new(&self.status).size(14.0).color(status_color));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add_sized([128.0, 44.0], egui::Button::new(RichText::new("Apariencia").size(14.0).strong().color(Color32::WHITE)).fill(ACCENT).corner_radius(8)).clicked() {
+                            self.settings_open = !self.settings_open;
+                        }
                         ui.label(
                             RichText::new("X32 RACK · FW 4.x")
-                                .size(11.0)
-                                .color(Color32::from_rgb(82, 103, 113)),
+                                .size(13.0)
+                                .color(TEXT_SECONDARY),
                         );
                     });
                 });
             });
 
-        egui::CentralPanel::default().frame(Frame::new().fill(Color32::from_rgb(235, 241, 244)).inner_margin(egui::Margin::symmetric(16, 14))).show(root_ui, |ui| {
+        egui::CentralPanel::default().frame(Frame::new().fill(CANVAS).inner_margin(egui::Margin::symmetric(16, 16))).show(root_ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Mezcla en directo").size(12.0).strong().color(ACCENT));
-                    ui.heading(RichText::new(self.layer.label()).size(27.0).strong().color(Color32::from_rgb(27, 44, 51)));
+                    ui.label(RichText::new("MEZCLA EN DIRECTO").size(13.0).strong().color(ACCENT));
+                    ui.heading(RichText::new(self.layer.label()).size(27.0).strong().color(TEXT_MAIN));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let received = self.strips.iter().filter(|strip| strip.seen).count();
                     let meters = self.strips.iter().filter(|strip| strip.meter_seen).count();
-                    ui.label(RichText::new(format!("Datos recibidos: {received}/{} controles · {meters} medidores", self.strips.len())).size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    ui.label(RichText::new(format!("Datos recibidos: {received}/{} controles · {meters} medidores", self.strips.len())).size(14.0).color(TEXT_SECONDARY));
                 });
             });
-            ui.label(RichText::new(self.layer.description()).size(13.0).color(Color32::from_rgb(66, 87, 96)));
+            ui.label(RichText::new(self.layer.description()).size(13.0).color(TEXT_SECONDARY));
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Mezcla").size(10.0).strong().color(Color32::from_rgb(96, 116, 124)));
+                    ui.label(RichText::new("MEZCLA").size(14.0).strong().color(TEXT_SECONDARY));
                     ui.horizontal_wrapped(|ui| {
                         for layer in [Layer::Inputs, Layer::AuxIn, Layer::FxReturns, Layer::FxRack, Layer::Buses, Layer::Dca, Layer::MainMatrix] {
                             let selected = self.layer == layer;
-                            let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
-                            let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
+                            let fill = if selected { ACCENT } else { SURFACE };
+                            let text_color = if selected { Color32::WHITE } else { TEXT_SECONDARY };
                             let label = layer.label();
-                            let width = if label.len() > 10 { 142.0 } else { 112.0 };
-                            if ui.add_sized([width, 44.0], egui::Button::new(RichText::new(label).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
+                            let width = if label.len() > 10 { 148.0 } else { 118.0 };
+                            if ui.add_sized([width, 48.0], egui::Button::new(RichText::new(label).size(13.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
                                 self.layer = layer;
                             }
                         }
@@ -3804,26 +3846,23 @@ impl eframe::App for X32App {
                 });
                 ui.separator();
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Salidas").size(10.0).strong().color(Color32::from_rgb(96, 116, 124)));
+                    ui.label(RichText::new("SALIDAS").size(14.0).strong().color(TEXT_SECONDARY));
                     ui.horizontal_wrapped(|ui| {
                         for layer in [Layer::Ultranet, Layer::XlrOut, Layer::AuxOut] {
                             let selected = self.layer == layer;
-                            let fill = if selected { ACCENT } else { Color32::from_rgb(252, 254, 255) };
-                            let text_color = if selected { Color32::WHITE } else { Color32::from_rgb(39, 61, 69) };
-                            if ui.add_sized([112.0, 44.0], egui::Button::new(RichText::new(layer.label()).size(12.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
+                            let fill = if selected { ACCENT } else { SURFACE };
+                            let text_color = if selected { Color32::WHITE } else { TEXT_SECONDARY };
+                            if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(layer.label()).size(13.0).strong().color(text_color)).fill(fill).corner_radius(9)).clicked() {
                                 self.layer = layer;
                             }
                         }
                     });
                 });
-                if ui.add_sized([130.0, 44.0], egui::Button::new(RichText::new("Interfaz").size(12.0).strong()).corner_radius(9)).clicked() {
-                    self.settings_open = !self.settings_open;
-                }
             });
             ui.add_space(12.0);
 
             if matches!(self.layer, Layer::Inputs | Layer::Buses) {
-            glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+            glass_frame(12, SURFACE).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Atajos de canal").strong().color(ACCENT));
                     egui::ComboBox::from_id_salt("processing_channel")
@@ -3868,7 +3907,7 @@ impl eframe::App for X32App {
             ui.add_space(10.0);
 
             if self.settings_open {
-                glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+                glass_frame(12, SURFACE).show(ui, |ui| {
                     ui.label(RichText::new("Ajustes de interfaz").size(14.0).strong().color(ACCENT));
                     let before = self.settings;
                     ui.label("Ajusta los controles a tu pantalla. Los cambios se guardan automáticamente.");
@@ -3876,12 +3915,15 @@ impl eframe::App for X32App {
                         ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
                         ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
                         ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
+                        ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 18.0..=56.0).text("Pomo del fader").suffix(" px"))
+                            .on_hover_text("Las pistas se ensanchan automáticamente para alojar el pomo seleccionado.");
                         ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
                         ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
                     });
                     if (before.ui_scale - self.settings.ui_scale).abs() > 0.01
                         || (before.button_height - self.settings.button_height).abs() > 0.1
                         || (before.fader_width - self.settings.fader_width).abs() > 0.1
+                        || (before.fader_knob_diameter - self.settings.fader_knob_diameter).abs() > 0.1
                         || (before.fader_height - self.settings.fader_height).abs() > 0.1
                         || (before.channel_width - self.settings.channel_width).abs() > 0.1
                     {
@@ -3897,11 +3939,11 @@ impl eframe::App for X32App {
 
             if self.layer == Layer::Buses {
                 ui.horizontal_wrapped(|ui| {
-                    let selected_fill = if self.sends_on_fader { Color32::from_rgb(252, 254, 255) } else { ACCENT };
+                    let selected_fill = if self.sends_on_fader { SURFACE } else { ACCENT };
                     if ui.add_sized([160.0, 44.0], egui::Button::new("MASTERS DE BUS").fill(selected_fill).corner_radius(8)).clicked() {
                         self.sends_on_fader = false;
                     }
-                    let send_fill = if self.sends_on_fader { ACCENT } else { Color32::from_rgb(252, 254, 255) };
+                    let send_fill = if self.sends_on_fader { ACCENT } else { SURFACE };
                     if ui.add_sized([180.0, 44.0], egui::Button::new("ENVÍOS / IEM").fill(send_fill).corner_radius(8)).clicked() {
                         self.sends_on_fader = true;
                         for strip in &mut self.send_strips { strip.send_target = Some(self.send_bus); }
@@ -3943,12 +3985,12 @@ impl eframe::App for X32App {
             }
 
             ui.add_space(12.0);
-            glass_frame(12, Color32::from_rgba_premultiplied(249, 252, 253, 248)).show(ui, |ui| {
+            glass_frame(12, SURFACE).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("VISTA DE DIRECTO").size(12.0).strong().color(ACCENT));
-                    ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(12.0).color(Color32::from_rgb(66, 87, 96)));
+                    ui.label(RichText::new("VISTA DE DIRECTO").size(14.0).strong().color(ACCENT));
+                    ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(14.0).color(TEXT_SECONDARY));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(11.0).monospace().color(Color32::from_rgb(82, 103, 113)));
+                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(13.0).monospace().color(TEXT_SECONDARY));
                     });
                 });
             });

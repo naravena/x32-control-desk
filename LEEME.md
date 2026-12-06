@@ -15,8 +15,9 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
 - Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; no incluyen la fuente, los envios ni el fader.
 - Botones de activacion de los seis mute groups.
-- Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader y alto de botones.
+- Interfaz Fluent 2 inspirada: paleta clara de alto contraste, superficies separadas, texto más legible, botones de 48 px y espaciado basado en múltiplos de 4 px.
 - Navegacion agrupada por mezcla y salidas, con una breve descripcion de cada vista y atajos contextuales.
+- Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader, alto de botones y diámetro independiente del pomo del fader. Las pistas empiezan en 120 px y el pomo en 40 px (ajustable de 18 a 56 px); se puede reducir el ancho para mostrar más canales y la pista se ensancha automáticamente si el pomo lo necesita.
 - Sincronización OSC periódica.
 
 Las vistas XLR, Aux Out y Ultranet configuran el ruteo de las salidas físicas; el nivel se controla desde el bus, matriz o canal que alimenta cada salida.
