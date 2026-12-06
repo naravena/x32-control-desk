@@ -3016,7 +3016,7 @@ impl X32App {
         }
     }
 
-    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, send_mode: bool) {
+    fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, send_mode: bool, available_height: f32) {
         let settings = self.settings;
         // Make room for the selected fader knob. Older saved channel widths
         // must not silently prevent the accessibility control from growing.
@@ -3052,7 +3052,7 @@ impl X32App {
         let connected = self.online;
         let compact = strip_width < 68.0;
         let button_height = settings.button_height.clamp(40.0, 72.0);
-        let max_height = (ui.available_height() - button_height * 2.0 - 210.0).max(24.0);
+        let max_height = (available_height - button_height * 2.0 - 240.0).max(24.0);
         let meter_height = settings.fader_height.min(max_height).min(360.0);
         // egui computes a circular slider handle as 0.8 × widget width.
         // Widen the slider widget to reach the requested handle diameter while
@@ -4160,7 +4160,7 @@ impl eframe::App for X32App {
                 380.0,
                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 85)),
             );
-            let header_height = (ui.available_height() - 340.0).max(80.0);
+            let header_height = (ui.available_height() - 400.0).max(80.0);
             egui::ScrollArea::vertical().id_salt("mixer_header_scroll").max_height(header_height).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -4338,11 +4338,12 @@ impl eframe::App for X32App {
             } else {
                 let send_mode = self.layer == Layer::Buses && self.sends_on_fader;
                 let range = if send_mode { 0..CHANNELS } else { self.layer.range() };
+                let strip_height = ui.available_height();
                 egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         for index in range {
-                            self.channel_strip(ui, index, send_mode);
+                            self.channel_strip(ui, index, send_mode, strip_height);
                         }
                     });
                 });
