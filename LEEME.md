@@ -17,7 +17,8 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Botones de activacion de los seis mute groups.
 - Interfaz Fluent 2 inspirada: paleta clara de alto contraste, superficies separadas, texto más legible, botones de 48 px y espaciado basado en múltiplos de 4 px.
 - Navegacion agrupada por mezcla y salidas, con una breve descripcion de cada vista y atajos contextuales.
-- Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader, alto de botones y diámetro independiente del pomo del fader. Las pistas empiezan en 120 px y el pomo en 40 px (ajustable de 18 a 56 px); se puede reducir el ancho para mostrar más canales y la pista se ensancha automáticamente si el pomo lo necesita.
+- Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader, alto de botones y diámetro independiente del pomo del fader. Las pistas empiezan en 120 px y el pomo en 48 px (ajustable de 20 a 64 px); se puede reducir el ancho para mostrar más canales y la pista se ensancha automáticamente si el pomo lo necesita.
+- Los faders incluyen una base gris clara y un carril contrastado para que se distingan claramente del medidor incluso con brillo de pantalla alto.
 - Sincronización OSC periódica.
 
 Las vistas XLR, Aux Out y Ultranet configuran el ruteo de las salidas físicas; el nivel se controla desde el bus, matriz o canal que alimenta cada salida.

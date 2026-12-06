@@ -30,6 +30,8 @@ const METER_GOOD: Color32 = Color32::from_rgb(16, 124, 16);
 const METER_CAUTION: Color32 = Color32::from_rgb(202, 115, 0);
 const METER_CLIP: Color32 = Color32::from_rgb(196, 43, 28);
 const METER_TRACK: Color32 = Color32::from_rgb(226, 231, 235);
+const FADER_PANEL: Color32 = Color32::from_rgb(235, 240, 245);
+const FADER_GROOVE: Color32 = Color32::from_rgb(193, 204, 215);
 
 #[derive(Clone, Debug)]
 enum OscValue {
@@ -487,7 +489,7 @@ impl Default for UiSettings {
             ui_scale: 1.0,
             channel_width: 120.0,
             fader_width: 44.0,
-            fader_knob_diameter: 40.0,
+            fader_knob_diameter: 48.0,
             fader_height: 220.0,
             button_height: 44.0,
         }
@@ -735,7 +737,7 @@ fn load_ui_settings() -> UiSettings {
             "ui_scale" => settings.ui_scale = value.clamp(0.8, 1.5),
             "channel_width" => settings.channel_width = value.clamp(60.0, 120.0),
             "fader_width" => settings.fader_width = value.clamp(16.0, 48.0),
-            "fader_knob_diameter" => settings.fader_knob_diameter = value.clamp(18.0, 56.0),
+            "fader_knob_diameter" => settings.fader_knob_diameter = value.clamp(20.0, 64.0),
             "fader_height" => settings.fader_height = value.clamp(150.0, 360.0),
             "button_height" => settings.button_height = value.clamp(40.0, 72.0),
             _ => {}
@@ -3020,12 +3022,81 @@ impl X32App {
                         };
                         painter.rect_filled(fill_rect, 2.0, color);
                     }
-                    ui.add_sized(
-                        [fader_width, meter_height],
-                        egui::Slider::new(&mut channel.fader, 0.0..=1.0)
-                            .vertical()
-                            .show_value(false)
-                            .trailing_fill(true),
+                    let (fader_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(fader_width, meter_height),
+                        egui::Sense::hover(),
+                    );
+                    let knob_diameter = settings
+                        .fader_knob_diameter
+                        .min(fader_rect.height() - 8.0)
+                        .max(18.0);
+                    let half_knob = knob_diameter * 0.5;
+                    let knob_top = fader_rect.top() + half_knob;
+                    let knob_bottom = fader_rect.bottom() - half_knob;
+                    let fader_response = ui.interact(
+                        fader_rect,
+                        ui.make_persistent_id(("channel_fader", last_index)),
+                        egui::Sense::click_and_drag(),
+                    );
+                    if fader_response.clicked() {
+                        fader_response.request_focus();
+                    }
+                    if fader_response.clicked() || fader_response.dragged() {
+                        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+                            channel.fader = ((knob_bottom - pointer.y)
+                                / (knob_bottom - knob_top).max(1.0))
+                                .clamp(0.0, 1.0);
+                        }
+                    } else if fader_response.has_focus() {
+                        let adjustment = ui.input(|input| {
+                            let step = if input.modifiers.shift { 0.05 } else { 0.01 };
+                            if input.key_pressed(egui::Key::ArrowUp)
+                                || input.key_pressed(egui::Key::ArrowRight)
+                            {
+                                Some(step)
+                            } else if input.key_pressed(egui::Key::ArrowDown)
+                                || input.key_pressed(egui::Key::ArrowLeft)
+                            {
+                                Some(-step)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(adjustment) = adjustment {
+                            channel.fader = (channel.fader + adjustment).clamp(0.0, 1.0);
+                        }
+                    }
+                    let knob_center = egui::pos2(
+                        fader_rect.center().x,
+                        egui::lerp(knob_bottom..=knob_top, channel.fader),
+                    );
+                    let painter = ui.painter();
+                    painter.rect_filled(fader_rect, 8.0, FADER_PANEL);
+                    painter.rect_stroke(
+                        fader_rect,
+                        8.0,
+                        Stroke::new(1.0, OUTLINE),
+                        egui::StrokeKind::Inside,
+                    );
+                    let groove_width = 12.0_f32.min(fader_rect.width() - 8.0).max(8.0);
+                    let groove_rect = egui::Rect::from_center_size(
+                        fader_rect.center(),
+                        Vec2::new(groove_width, (fader_rect.height() - 16.0).max(1.0)),
+                    );
+                    painter.rect_filled(groove_rect, groove_width * 0.5, FADER_GROOVE);
+                    let active_rect = egui::Rect::from_min_max(
+                        egui::pos2(groove_rect.left(), knob_center.y),
+                        groove_rect.right_bottom(),
+                    );
+                    painter.rect_filled(active_rect, groove_width * 0.5, ACCENT);
+                    painter.circle_filled(knob_center, half_knob, Color32::WHITE);
+                    painter.circle_stroke(
+                        knob_center,
+                        half_knob,
+                        Stroke::new(
+                            if fader_response.hovered() { 2.5 } else { 2.0 },
+                            if fader_response.hovered() { ACCENT } else { TEXT_MAIN },
+                        ),
                     );
                 });
                 if connected
@@ -3915,8 +3986,8 @@ impl eframe::App for X32App {
                         ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
                         ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
                         ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
-                        ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 18.0..=56.0).text("Pomo del fader").suffix(" px"))
-                            .on_hover_text("Las pistas se ensanchan automáticamente para alojar el pomo seleccionado.");
+                        ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 20.0..=64.0).text("Pomo del fader").suffix(" px"))
+                            .on_hover_text("Ajusta el diámetro del pomo; la pista gana el ancho necesario automáticamente.");
                         ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
                         ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
                     });
