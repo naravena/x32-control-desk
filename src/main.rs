@@ -3254,7 +3254,9 @@ impl X32App {
                         ui.make_persistent_id(("channel_fader", last_index)),
                         egui::Sense::click_and_drag(),
                     );
-                    fader_finished = fader_response.drag_stopped() || fader_response.double_clicked();
+                    fader_finished = fader_response.drag_stopped()
+                        || fader_response.clicked()
+                        || fader_response.double_clicked();
                     if fader_response.clicked() {
                         fader_response.request_focus();
                     }
