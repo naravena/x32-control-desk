@@ -3051,8 +3051,9 @@ impl X32App {
         let channel_color = channel.color;
         let connected = self.online;
         let compact = strip_width < 68.0;
-        let max_height = (ui.ctx().content_rect().height() - 330.0).max(150.0);
-        let meter_height = settings.fader_height.min(max_height).clamp(150.0, 360.0);
+        let button_height = settings.button_height.clamp(40.0, 72.0);
+        let max_height = (ui.available_height() - button_height * 2.0 - 210.0).max(24.0);
+        let meter_height = settings.fader_height.min(max_height).min(360.0);
         // egui computes a circular slider handle as 0.8 × widget width.
         // Widen the slider widget to reach the requested handle diameter while
         // keeping the rail itself visually thin via slider_rail_height.
@@ -3063,7 +3064,6 @@ impl X32App {
         let fader_width = requested_fader_width
             .min(available_fader_width)
             .max(16.0);
-        let button_height = settings.button_height.clamp(40.0, 72.0);
         let fader_path = channel.fader_path();
         let on_path = channel.on_path();
         let color_path = channel.color_path();
@@ -4160,7 +4160,8 @@ impl eframe::App for X32App {
                 380.0,
                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 85)),
             );
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let header_height = (ui.available_height() - 340.0).max(80.0);
+            egui::ScrollArea::vertical().id_salt("mixer_header_scroll").max_height(header_height).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("MEZCLA EN DIRECTO").size(13.0).strong().color(ACCENT));
@@ -4319,11 +4320,21 @@ impl eframe::App for X32App {
                 });
                 ui.add_space(10.0);
             }
+            liquid_glass_frame(16).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("VISTA DE DIRECTO").size(14.0).strong().color(ACCENT));
+                    ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(14.0).color(TEXT_SECONDARY));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(13.0).monospace().color(TEXT_SECONDARY));
+                    });
+                });
+            });
+            });
 
             if self.layer == Layer::FxRack {
-                self.fx_rack_ui(ui);
+                egui::ScrollArea::vertical().show(ui, |ui| self.fx_rack_ui(ui));
             } else if matches!(self.layer, Layer::Ultranet | Layer::XlrOut | Layer::AuxOut) {
-                self.output_routes_ui(ui);
+                egui::ScrollArea::vertical().show(ui, |ui| self.output_routes_ui(ui));
             } else {
                 let send_mode = self.layer == Layer::Buses && self.sends_on_fader;
                 let range = if send_mode { 0..CHANNELS } else { self.layer.range() };
@@ -4337,17 +4348,6 @@ impl eframe::App for X32App {
                 });
             }
 
-            ui.add_space(12.0);
-            liquid_glass_frame(16).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("VISTA DE DIRECTO").size(14.0).strong().color(ACCENT));
-                    ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(14.0).color(TEXT_SECONDARY));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(13.0).monospace().color(TEXT_SECONDARY));
-                    });
-                });
-            });
-            });
         });
         self.bus_eq_window(&ctx);
         self.preamp_window(&ctx);
