@@ -51,7 +51,6 @@ impl X32App {
             .max(16.0);
         let fader_path = channel.fader_path();
         let on_path = channel.on_path();
-        let color_path = channel.color_path();
         let solo_path = channel.solo_path();
         let channel_kind = channel.kind;
         let channel_number = channel.number;
@@ -60,6 +59,7 @@ impl X32App {
         let mut open_eq = false;
         let mut open_bus_eq = false;
         let mut request_rename = false;
+        let mut select_channel = false;
         let mut card = glass_frame(14, x32_color_tint(channel_color));
         if self.selected_strip == index && !send_mode { card = card.stroke(Stroke::new(2.0, theme().selection)); }
         let command_sender = self.commands.clone();
@@ -67,6 +67,8 @@ impl X32App {
             ui.set_min_width(strip_width);
             ui.set_max_width(strip_width);
             ui.set_min_height(meter_height + button_height * 2.0 + 100.0);
+            let stripe = egui::Rect::from_min_size(ui.cursor().left_top(), Vec2::new((strip_width - 24.0).max(1.0), 6.0));
+            ui.painter().rect_filled(stripe, 3.0, x32_color_rgb(channel_color));
             ui.vertical_centered(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -93,92 +95,26 @@ impl X32App {
                 });
                 ui.add_space(8.0);
                 let channel_title = if compact {
-                        name.chars().take(6).collect::<String>()
-                    } else {
-                        name.clone()
-                    };
-                if ui
-                    .add_sized(
-                        [strip_width - 20.0, 38.0],
-                        egui::Button::new(
-                            RichText::new(channel_title)
-                                .size(text_size(if compact { 12.0 } else { 14.0 }))
-                                .strong()
-                                .color(theme().text_main),
-                        )
+                    let chars: Vec<char> = name.chars().collect();
+                    if chars.len() > 6 { format!("{}…", chars.iter().take(5).collect::<String>()) } else { name.clone() }
+                } else { name.clone() };
+                let title_response = ui.add_sized(
+                    [strip_width - 20.0, 38.0],
+                    egui::Button::new(RichText::new(channel_title)
+                        .size(text_size(if compact { 12.0 } else { 14.0 }))
+                        .strong().color(theme().text_main))
                         .fill(x32_color_tint(channel_color))
                         .stroke(Stroke::new(1.0, x32_color_rgb(channel_color)))
                         .corner_radius(8),
-                    )
-                    .on_hover_text("Editar el nombre del canal en la X32")
-                    .clicked()
-                    && !send_mode
-                {
-                    request_rename = true;
-                }
+                ).on_hover_text(format!("{} · doble clic para editar el nombre", name));
+                if title_response.clicked() && !send_mode { select_channel = true; }
+                if title_response.double_clicked() && !send_mode { request_rename = true; }
                 if !send_mode {
                     ui.add_space(4.0);
-                    ui.add_enabled_ui(connected, |ui| {
-                        ui.menu_button(
-                            RichText::new(format!(
-                                "●  {}{}",
-                                x32_color_name(channel_color),
-                                if channel_color >= 8 { " · inverso" } else { "" }
-                            ))
-                            .strong()
-                            .color(theme().text_main),
-                            |ui| {
-                                ui.set_min_width(380.0);
-                                ui.label("Color de scribble strip · se guarda en la mesa");
-                                ui.add_space(4.0);
-                                for row in 0..4 {
-                                    ui.horizontal(|ui| {
-                                        for color in row * 4..row * 4 + 4 {
-                                            let label = format!(
-                                                "● {}{}",
-                                                x32_color_name(color),
-                                                if color >= 8 { " · inv." } else { "" }
-                                            );
-                                            let color_button = ui.add_sized(
-                                                [88.0, 38.0],
-                                                egui::Button::new(
-                                                    RichText::new(label)
-                                                        .size(text_size(12.0))
-                                                        .strong()
-                                                        .color(theme().text_main),
-                                                )
-                                                .fill(x32_color_tint(color))
-                                                .stroke(Stroke::new(
-                                                    1.0,
-                                                    x32_color_rgb(color),
-                                                ))
-                                                .corner_radius(7),
-                                            );
-                                            if color_button
-                                                .on_hover_text(format!(
-                                                    "Aplicar {} a este canal",
-                                                    x32_color_name(color)
-                                                ))
-                                                .clicked()
-                                            {
-                                                channel.color = color;
-                                                let _ = command_sender.send(Command::Send(
-                                                    color_path.clone(),
-                                                    OscValue::Int(color),
-                                                ));
-                                                ui.close();
-                                            }
-                                        }
-                                    });
-                                }
-                            },
-                        )
-                        .response
-                        .on_hover_text("Cambiar el color de este canal en la X32");
+                    ui.add_enabled_ui(false, |ui| {
+                        ui.button("Color (por verificar)")
+                            .on_hover_text("La documentación confirma color en /ch/NN/config, pero no confirma esta ruta separada ni el formato OSC. El control queda deshabilitado.");
                     });
-                    if !connected {
-                        ui.label(RichText::new("Conecta para editar el color").size(text_size(12.0)).color(theme().warning));
-                    }
                 }
                 if show_eq_button {
                     ui.add_space(6.0);
@@ -412,6 +348,7 @@ impl X32App {
                 }
             });
         });
+        if select_channel { self.selected_strip = index; }
         if request_rename {
             self.rename_target = Some(index);
             self.rename_draft = name;
@@ -427,6 +364,9 @@ impl X32App {
         }
     }
 }
+
+
+
 
 
 

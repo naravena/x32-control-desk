@@ -116,13 +116,6 @@ pub(super) fn theme() -> Theme { ACTIVE_THEME.with(std::cell::Cell::get) }
 pub(super) fn set_theme(dark: bool) { ACTIVE_THEME.with(|current| current.set(Theme::new(dark))); }
 pub(super) fn set_text_scale(scale: f32) { TEXT_SCALE.with(|current| current.set(scale)); }
 
-pub(super) fn x32_color_name(color: i32) -> &'static str {
-    match color.rem_euclid(16) % 8 {
-        0 => "Sin color", 1 => "Rojo", 2 => "Verde", 3 => "Amarillo",
-        4 => "Azul", 5 => "Magenta", 6 => "Cian", _ => "Blanco",
-    }
-}
-
 pub(super) fn x32_color_rgb(color: i32) -> Color32 { theme().channel_palette[color.rem_euclid(8) as usize] }
 
 pub(super) fn x32_color_tint(color: i32) -> Color32 {

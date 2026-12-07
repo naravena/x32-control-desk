@@ -400,6 +400,8 @@ impl Strip {
         }
     }
 
+    // POR VERIFICAR: el protocolo describe color dentro de /config, no confirma esta subruta separada ni su tipo OSC.
+    #[allow(dead_code)]
     pub(crate) fn color_path(&self) -> String {
         match self.kind {
             StripKind::Input => format!("/ch/{:02}/config/color", self.number),
@@ -687,6 +689,9 @@ pub(crate) fn all_strips() -> Vec<Strip> {
     strips.push(Strip::new(StripKind::MainMono, 1));
     strips
 }
+
+
+
 
 
 

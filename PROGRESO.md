@@ -11,7 +11,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 2 | hecha | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | hecha | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
 | 4 | bloqueada | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
-| 5 | pendiente | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
+| 5 | bloqueada | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
 | 6 | pendiente | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
 | 7 | pendiente | Activar AccessKit disponible, etiquetar controles y mejorar foco/medidores/interacción EQ. |
 | 8 | pendiente | Añadir monitor/talkback solo donde rutas y formatos estén confirmados; bloquear controles dudosos. |
@@ -65,4 +65,12 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 ### Fase 4 bloqueada
 - Las cinco vistas actuales (preamp_window, gate_window, dynamics_window, q_window, us_eq_window) están implementadas como gui::Window con lógica OSC y estados de apertura mutuamente excluyentes. Empaquetarlas con un SidePanel seguro exige separar cada cuerpo de ventana y reordenar el árbol principal de UI; no se hizo una sustitución parcial que dejara ventanas flotantes duplicadas o estados distintos.
 - No se hicieron cambios de código en esta fase. Requiere una refactorización de UI dedicada; no requiere escribir OSC nuevo.
+
+
+
+### Fase 5 bloqueada parcialmente
+- Nombre: doble clic abre edición, Enter confirma, Esc cancela y el límite de 12 caracteres se conserva. En modo compacto se usa elipsis y el nombre completo aparece al pasar el ratón. Se añade franja superior de color y borde de selección.
+- Color deshabilitado y lectura OSC separada eliminada. La referencia de Patrick-Gilles muestra nombre/icono/color dentro de /ch/01/config (cadena de configuración con el color codificado como texto, ejemplo YE), pero no confirma /ch/NN/config/color ni un entero; se conserva esa ruta únicamente como función marcada POR VERIFICAR, sin uso.
+- Presets de canal no incluyen aún nombre/color, porque el formato de color no está verificado.
+- Fuente consultada: https://sites.google.com/site/patrickmaillot/x32 (apartado de estructura OSC y ejemplos). No probado con X32 real. Debe verificarse en mesa la confirmación de nombre por Enter y el comportamiento de doble clic.
 

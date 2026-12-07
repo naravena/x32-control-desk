@@ -414,6 +414,9 @@ impl X32App {
                 }
             });
 
+        if ctx.input(|input| input.key_pressed(egui::Key::Enter)) && self.online && !self.rename_draft.trim().is_empty() { save_requested = true; }
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) { cancel_requested = true; }
+
         if save_requested {
             let name: String = self.rename_draft.trim().chars().take(12).collect();
             if let Some(strip) = self.strips.get_mut(index) {
@@ -835,6 +838,7 @@ impl eframe::App for X32App {
         self.rename_window(&ctx);
     }
 }
+
 
 
 
