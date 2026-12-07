@@ -1752,7 +1752,7 @@ fn draw_eq_graph(
             egui::pos2(outer.left() + 5.0, y),
             Align2::LEFT_CENTER,
             format!("{db:+.0}"),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(12.0),
             labels,
         );
     }
@@ -1767,7 +1767,7 @@ fn draw_eq_graph(
             egui::pos2(x, outer.bottom() - 13.0),
             Align2::CENTER_CENTER,
             label,
-            egui::FontId::proportional(9.0),
+            egui::FontId::proportional(12.0),
             labels,
         );
     }
@@ -1793,13 +1793,13 @@ fn draw_eq_graph(
         let color = band_colors[index % band_colors.len()];
         painter.circle_filled(center, if index == selected_band { 9.0 } else { 7.0 }, color);
         painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(1.5, Color32::WHITE));
-        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(9.0), TEXT_MAIN);
+        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(12.0), TEXT_MAIN);
     }
     if let Some(cutoff) = hpf {
         let center = egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot));
         painter.circle_filled(center, 7.0, Color32::from_rgb(235, 239, 242));
         painter.circle_stroke(center, 8.0, Stroke::new(2.0, TEXT_MAIN));
-        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(9.0), TEXT_MAIN);
+        painter.text(center, Align2::CENTER_CENTER, "H", egui::FontId::proportional(12.0), TEXT_MAIN);
     }
 
     let mut edit = None;
@@ -3085,7 +3085,7 @@ impl X32App {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(short_label)
-                            .size(if compact { 11.0 } else { 13.0 })
+                            .size(if compact { 12.0 } else { 13.0 })
                             .color(TEXT_SECONDARY),
                     );
                     let led = if channel.seen {
@@ -3152,7 +3152,7 @@ impl X32App {
                                                 [88.0, 38.0],
                                                 egui::Button::new(
                                                     RichText::new(label)
-                                                        .size(11.0)
+                                                        .size(12.0)
                                                         .strong()
                                                         .color(TEXT_MAIN),
                                                 )
@@ -3186,7 +3186,7 @@ impl X32App {
                         .on_hover_text("Cambiar el color de este canal en la X32");
                     });
                     if !connected {
-                        ui.label(RichText::new("Conecta para editar el color").size(11.0).color(WARNING));
+                        ui.label(RichText::new("Conecta para editar el color").size(12.0).color(WARNING));
                     }
                 }
                 if show_eq_button {
@@ -3338,7 +3338,7 @@ impl X32App {
                             .unwrap_or_else(|| "−∞".into()),
                     )
                     .monospace()
-                    .size(if compact { 11.0 } else { 12.0 })
+                    .size(12.0)
                     .color(TEXT_SECONDARY),
                 );
                 ui.add_space(7.0);
@@ -4086,7 +4086,7 @@ impl eframe::App for X32App {
                     ui.label(
                         RichText::new("UDP")
                             .size(12.0)
-                            .color(OUTLINE),
+                            .color(TEXT_SECONDARY),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.port)
