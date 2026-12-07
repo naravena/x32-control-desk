@@ -3365,11 +3365,7 @@ impl X32App {
                     .add_enabled(
                         connected,
                         egui::Button::new(
-                            RichText::new(if compact {
-                                if channel.on { "M" } else { "M!" }
-                            } else {
-                                mute_text
-                            })
+                            RichText::new(mute_text)
                             .size(14.0)
                             .strong()
                             .color(mute_text_color),
