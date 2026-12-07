@@ -9,6 +9,22 @@ pub(super) fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, event
     send_packet(socket, mixer, "/xinfo", None);
     send_packet(socket, mixer, "/xremote", None);
     request_all_state(socket, mixer);
+    for path in [
+        "/config/solo/level",
+        "/config/solo/dim",
+        "/config/solo/mono",
+        "/config/solo/mute",
+        "/config/talk/A/level",
+        "/config/talk/A/dim",
+        "/config/talk/A/latch",
+        "/config/talk/A/destmap",
+        "/config/talk/B/level",
+        "/config/talk/B/dim",
+        "/config/talk/B/latch",
+        "/config/talk/B/destmap",
+    ] {
+        send_packet(socket, mixer, path, None);
+    }
     for slot in 1..=FX_ENGINES { request_fx_slot(socket, mixer, slot); }
     send_meter_subscription(socket, mixer, "/meters/0");
     send_meter_subscription(socket, mixer, "/meters/2");

@@ -15,6 +15,7 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
 - Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; opcionalmente incluyen nombre y color. No incluyen la fuente, los envios ni el fader.
 - Botones de activacion de los seis mute groups.
+- Vista **Monitor**: nivel, Dim, Mono y Mute del monitor; Talkback A/B permite ajustar nivel, atenuacion y modo fijo. La activacion del Talkback y sus destinos por bus siguen deshabilitados hasta verificar el comando de pulsacion/liberacion y el mapa de destinos en la X32 Rack.
 - Interfaz con tema oscuro predeterminado, tema claro alternativo, bordes y roles semanticos. AccessKit habilitado; lector de pantalla y contraste aun pendientes de verificacion en Windows.
 - Navegacion por mezcla y salidas; barra inferior fija con conexion, solos activos y capa actual.
 - Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader, alto de botones y diámetro independiente del pomo del fader. Las pistas empiezan en 120 px y el pomo en 48 px (ajustable de 20 a 64 px); se puede reducir el ancho para mostrar más canales y la pista se ensancha automáticamente si el pomo lo necesita.

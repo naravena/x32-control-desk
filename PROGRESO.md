@@ -16,7 +16,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 5 | Hecha | Editar nombre y color de canales; presets completos pueden incluir nombre y color. |
 | 6 | Hecha | Buscar mesas por broadcast, guardar IP, detectar pérdida de respuesta, reconectar y mostrar modelo/firmware. |
 | 7 | Parcial | AccessKit, nombres accesibles para controles clave, foco visible y gestos EQ; falta validación con lector de pantalla Windows. |
-| 8 | Bloqueada | Monitor/Talkback sin rutas, valores y mapa de destinos suficientemente confirmados. |
+| 8 | Parcial | Monitor y parámetros de configuración Talkback confirmados; activación momentánea y destinos por bus siguen bloqueados. |
 | 9 | Bloqueada | Escenas solo lectura sin formato de respuesta/escena actual confirmado. |
 | 10 | Bloqueada | GR y RTA sin decodificación de bloques empaquetados confirmada. |
 | 11 | Parcial | Roles semánticos, superficies oscuras, barra fija y gestos; falta resalte de cambios externos. |
@@ -27,7 +27,8 @@ Referencia consultada: protocolo no oficial X32/M32 de Patrick-Gilles Maillot, h
 
 - `/xinfo`: consulta de identificación documentada en el código de referencia de Patrick-Gilles Maillot. El descubrimiento interpreta la respuesta OSC `,ssss` como IP, nombre, modelo y firmware; se usa solo para consultar y reconectar.
 - `/config/mute/[1..6]`: ruta documentada; lectura inicial y alternancia local implementadas, pendientes de probar en la Rack.
-- `/config/talk/...` y `/config/solo/...`: candidatas para fase 8; latch, destino por bus, rango y ciertos valores de lectura/escritura por verificar. No se usan.
+- `/config/solo/{level,dim,mono,mute}` y `/config/talk/{A|B}/{level,dim,latch,destmap}`: rutas de configuración de Monitor/Talkback documentadas en la referencia OSC de Patrick-Gilles Maillot. Se consultan al conectar; nivel (`Float`) y conmutadores (`Int`) se habilitan solo tras recibir estado y se escriben solo tras una acción explícita. `destmap` solo se consulta; el significado de sus bits sigue por verificar.
+- `/-stat/talk/{A|B}`: activación de Talkback candidata; valor de pulsación/liberación y seguridad del modo mantener pulsado por verificar. No se usa ni se habilita.
 - `/showdump` y `/-show/showfile/scene/...`: candidatas para escenas; formato de respuesta, notas y escena activa por verificar. No se usan.
 - `/meters/16`: candidato para GR; índice/campo por canal y escala por verificar. No se suscribe para GR.
 - `/meters/15` y `/-prefs/rta/...`: candidatos para RTA/fuente; ruta, empaquetado y escala por verificar. No se usan.
@@ -69,7 +70,7 @@ Activada la característica `accesskit` de eframe 0.38 y confirmada con compilac
 
 ### Fase 8 - Monitor/Talkback
 
-Bloqueada. Sin controles ni OSC enviado: faltan formatos verificados de nivel/latch, destinos por bus y liberación segura del modo mantener pulsado.
+Parcial. La vista Monitor ofrece nivel, Dim, Mono y Mute; Talkback A/B ofrece nivel, atenuación y modo fijo (latch). Se consultan `/config/solo/{level,dim,mono,mute}` y `/config/talk/{A|B}/{level,dim,latch,destmap}` al conectar. Nivel se interpreta como `Float` normalizado 0..1 y los estados como `Int` 0/1 según la referencia OSC; cada control queda deshabilitado hasta recibir su lectura. Los cambios se envían únicamente cuando el usuario manipula un control ya habilitado. Activación mantener/fijo y selección de destinos por bus permanecen deshabilitadas: el comando de pulsación/liberación y el mapa de bits de destino requieren verificación antes de poder abrir audio con seguridad. `cargo build --release` termina sin errores ni warnings nuevos. No probado en X32 Rack real: comprobar lecturas, rango de nivel y efecto de Dim/Mono/Mute a volumen bajo antes de uso en directo.
 
 ### Fase 9 - escenas
 

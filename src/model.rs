@@ -48,6 +48,40 @@ pub(crate) struct MixerInfo {
     pub(crate) firmware: String,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct MonitorState {
+    pub(crate) level: f32,
+    pub(crate) dim: bool,
+    pub(crate) mono: bool,
+    pub(crate) mute: bool,
+    pub(crate) level_seen: bool,
+    pub(crate) dim_seen: bool,
+    pub(crate) mono_seen: bool,
+    pub(crate) mute_seen: bool,
+}
+
+impl MonitorState {
+    pub(crate) fn new() -> Self {
+        Self { level: 0.0, dim: false, mono: false, mute: true, level_seen: false, dim_seen: false, mono_seen: false, mute_seen: false }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TalkbackPathState {
+    pub(crate) level: f32,
+    pub(crate) dim: bool,
+    pub(crate) latch: bool,
+    pub(crate) level_seen: bool,
+    pub(crate) dim_seen: bool,
+    pub(crate) latch_seen: bool,
+}
+
+impl TalkbackPathState {
+    pub(crate) fn new() -> Self {
+        Self { level: 0.0, dim: false, latch: false, level_seen: false, dim_seen: false, latch_seen: false }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StripKind {
     Input,
@@ -498,6 +532,7 @@ pub(crate) enum Layer {
     Ultranet,
     XlrOut,
     AuxOut,
+    Monitor,
 }
 
 impl Layer {
@@ -513,6 +548,7 @@ impl Layer {
             Self::Ultranet => "Ultranet P16",
             Self::XlrOut => "Salidas XLR",
             Self::AuxOut => "Salidas aux.",
+            Self::Monitor => "Monitor",
         }
     }
 
@@ -528,6 +564,7 @@ impl Layer {
             Self::Ultranet => "Asigna las fuentes y niveles que reciben los dispositivos P16.",
             Self::XlrOut => "Configura las fuentes de las salidas físicas XLR.",
             Self::AuxOut => "Configura las fuentes de las salidas auxiliares.",
+            Self::Monitor => "Control de monitor y ajustes de Talkback.",
         }
     }
 
@@ -547,7 +584,7 @@ impl Layer {
                 CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
                     ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS
             }
-            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut => 0..0,
+            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut | Self::Monitor => 0..0,
         }
     }
 }

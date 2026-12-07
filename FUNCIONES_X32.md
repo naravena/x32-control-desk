@@ -14,7 +14,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Main y matrices | Parcial | Niveles y mute/solo de Main LR, Mono/C y matrices. Falta procesado detallado y asignacion completa de fuentes. |
 | Efectos | Parcial | Se controlan los retornos FX 1-8 y se editan fuentes, Stereo Delay, Hall/Plate Reverb y Stereo Chorus en slots 1-4. Faltan slots 5-8, otros algoritmos, inserciones avanzadas y presets/libreria de efectos; la comunicacion debe comprobarse con la X32 Rack real. |
 | Routing | Parcial | Ruteo de XLR, Aux Out y Ultranet P16. Falta routing completo de entradas, AES50, tarjeta USB/expansion, bancos y presets de routing. |
-| Talkback y monitor | Bloqueado | No hay controles. Rutas, formatos de nivel/latch, destinos y lectura inicial deben confirmarse antes de permitir cambios que puedan activar audio. |
+| Talkback y monitor | Parcial, sin verificar en mesa real | Monitor: nivel, Dim, Mono y Mute. Talkback A/B: nivel, atenuación y modo fijo. Los valores se leen al conectar y los controles solo se habilitan tras la lectura; escribir requiere una acción del usuario. Activación mantener/fijo y selección de destinos por bus siguen deshabilitadas hasta confirmar comando de pulsación/liberación y mapa de bits. |
 | Scenes, snippets y cue list | Bloqueado | No se implementa lectura ni escritura: los formatos de respuesta y escena actual no se han confirmado. No hay comandos de carga, guardado ni borrado. |
 | Libreria | Parcial | Presets EQ y presets locales de canal con EQ, gate, dinamica, trim, polaridad, panorama y grupos; opcionalmente incluyen nombre y color. No incluyen fuente, envios ni fader; tampoco FX o routing. |
 | Medicion y RTA | Parcial | Medidores de nivel con pico retenido y CLIP. GR y RTA no implementados hasta confirmar indices, decodificacion y escalas de los bloques empaquetados. |
@@ -39,8 +39,8 @@ En los canales de entrada, el protocolo X32 expone cuatro bandas de EQ parametri
 
 ## Estado de las fases 0-11
 
-La fase 0 separa la aplicacion en modulos. Las fases 1-3 y 7 estan implementadas; 4 esta bloqueada por una refactorizacion de paneles; 5 y 6 estan parciales; 8-10 bloqueadas por contratos OSC/medidores no verificados; 11 parcial. El detalle de lo que falta y de las rutas por verificar esta en `PROGRESO.md`.
+La fase 0 separa la aplicacion en modulos. Las fases 1-6 estan implementadas; fase 7 es parcial por falta de validacion con lector de pantalla; fase 8 es parcial: monitor y parámetros configurables de Talkback están implementados, mientras activación y destinos permanecen deshabilitados; fases 9-10 siguen bloqueadas por formatos de escenas y bloques de medidores; fase 11 es parcial. El detalle de lo que falta y de las rutas por verificar está en `PROGRESO.md`.
 
 La compilacion release termina correctamente. No se ha conectado ni probado esta version en una X32 Rack real: las funciones marcadas «sin verificar en mesa real» requieren una comprobacion antes de usarlas en directo.
 
-En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El selector de color usa las rutas y valores documentados en la referencia OSC; falta probarlo con una X32 Rack real.
+En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El selector de color usa las rutas y valores documentados en la referencia OSC; falta probarlo con una X32 Rack real. La vista Monitor expone nivel, Dim, Mono y Mute, y Talkback A/B expone nivel, atenuación y latch. La activación y los destinos por bus continúan deshabilitados hasta verificar el contrato OSC en la mesa.

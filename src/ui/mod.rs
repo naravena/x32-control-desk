@@ -43,6 +43,19 @@ fn fader_db(value: f32) -> Option<f32> {
     }
 }
 
+fn level_raw_from_db(db: f32) -> f32 {
+    let db = db.clamp(-90.0, 10.0);
+    if db < -60.0 {
+        (db + 90.0) / 480.0
+    } else if db < -30.0 {
+        (db + 70.0) / 160.0
+    } else if db < -10.0 {
+        (db + 50.0) / 80.0
+    } else {
+        (db + 30.0) / 40.0
+    }
+}
+
 fn meter_db(value: f32) -> Option<f32> {
     if value <= 0.0 {
         None
@@ -115,6 +128,8 @@ pub(super) struct X32App {
     discovered_mixers: Vec<MixerInfo>,
     selected_discovered_mixer: Option<usize>,
     discovery_status: String,
+    monitor_state: MonitorState,
+    talkback_paths: [TalkbackPathState; 2],
     layer: Layer,
     send_bus: usize,
     sends_on_fader: bool,
@@ -181,6 +196,8 @@ impl X32App {
             discovered_mixers: Vec::new(),
             selected_discovered_mixer: None,
             discovery_status: String::new(),
+            monitor_state: MonitorState::new(),
+            talkback_paths: [TalkbackPathState::new(), TalkbackPathState::new()],
             layer: Layer::Inputs,
             send_bus: 1,
             sends_on_fader: false,
@@ -224,6 +241,25 @@ impl X32App {
     }
 
     fn apply_message(&mut self, path: &str, value: OscValue) {
+        match path {
+            "/config/solo/level" => if let OscValue::Float(level) = &value { self.monitor_state.level = level.clamp(0.0, 1.0); self.monitor_state.level_seen = true; },
+            "/config/solo/dim" => if let OscValue::Int(on) = &value { self.monitor_state.dim = *on != 0; self.monitor_state.dim_seen = true; },
+            "/config/solo/mono" => if let OscValue::Int(on) = &value { self.monitor_state.mono = *on != 0; self.monitor_state.mono_seen = true; },
+            "/config/solo/mute" => if let OscValue::Int(on) = &value { self.monitor_state.mute = *on != 0; self.monitor_state.mute_seen = true; },
+            _ => {
+                for (index, letter) in ['A', 'B'].into_iter().enumerate() {
+                    let prefix = format!("/config/talk/{letter}/");
+                    if let Some(parameter) = path.strip_prefix(&prefix) {
+                        match (parameter, &value) {
+                            ("level", OscValue::Float(level)) => { self.talkback_paths[index].level = level.clamp(0.0, 1.0); self.talkback_paths[index].level_seen = true; },
+                            ("dim", OscValue::Int(on)) => { self.talkback_paths[index].dim = *on != 0; self.talkback_paths[index].dim_seen = true; },
+                            ("latch", OscValue::Int(on)) => { self.talkback_paths[index].latch = *on != 0; self.talkback_paths[index].latch_seen = true; },
+                            _ => continue,
+                        }
+                    }
+                }
+            }
+        }
         if let Some(group) = path.strip_prefix("/config/mute/").and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=6).contains(n)) {
             if let OscValue::Int(state) = &value {
                 self.mute_groups[group - 1] = *state != 0;
@@ -388,6 +424,66 @@ impl X32App {
         let _ = self.commands.send(Command::Connect(host, port));
         self.online = false;
         self.status = "Abriendo conexión OSC…".into();
+    }
+
+    fn monitor_ui(&mut self, ui: &mut egui::Ui) {
+        ui.heading(RichText::new("Monitor y Talkback").color(theme().text_main));
+        ui.label(RichText::new("Los controles se habilitan cuando se ha leído su valor de la mesa.").color(theme().text_secondary));
+        ui.add_space(12.0);
+
+        glass_frame(14, theme().surface).show(ui, |ui| {
+            ui.label(RichText::new("MONITOR").strong().color(theme().accent_text));
+            let mut level_db = fader_db(self.monitor_state.level).unwrap_or(-90.0);
+            let level_response = ui.add_enabled(
+                self.online && self.monitor_state.level_seen,
+                egui::Slider::new(&mut level_db, -90.0..=10.0).step_by(0.5).suffix(" dB").text("Nivel de monitor"),
+            );
+            if level_response.changed() {
+                self.monitor_state.level = level_raw_from_db(level_db);
+                let _ = self.commands.send(Command::Send("/config/solo/level".into(), OscValue::Float(self.monitor_state.level)));
+            }
+            let dim_response = ui.add_enabled(self.online && self.monitor_state.dim_seen, egui::Checkbox::new(&mut self.monitor_state.dim, "Dim"));
+            if dim_response.changed() {
+                let _ = self.commands.send(Command::Send("/config/solo/dim".into(), OscValue::Int(i32::from(self.monitor_state.dim))));
+            }
+            let mono_response = ui.add_enabled(self.online && self.monitor_state.mono_seen, egui::Checkbox::new(&mut self.monitor_state.mono, "Mono"));
+            if mono_response.changed() {
+                let _ = self.commands.send(Command::Send("/config/solo/mono".into(), OscValue::Int(i32::from(self.monitor_state.mono))));
+            }
+            let mute_response = ui.add_enabled(self.online && self.monitor_state.mute_seen, egui::Checkbox::new(&mut self.monitor_state.mute, "Silenciar monitor"));
+            if mute_response.changed() {
+                let _ = self.commands.send(Command::Send("/config/solo/mute".into(), OscValue::Int(i32::from(self.monitor_state.mute))));
+            }
+        });
+
+        ui.add_space(10.0);
+        ui.label(RichText::new("TALKBACK").strong().color(theme().accent_text));
+        for index in 0..2 {
+            let letter = if index == 0 { 'A' } else { 'B' };
+            let state = &mut self.talkback_paths[index];
+            glass_frame(14, theme().surface).show(ui, |ui| {
+                ui.label(RichText::new(format!("Talkback {letter}")).strong().color(theme().text_main));
+                let mut level_db = fader_db(state.level).unwrap_or(-90.0);
+                let level_response = ui.add_enabled(
+                    self.online && state.level_seen,
+                    egui::Slider::new(&mut level_db, -90.0..=10.0).step_by(0.5).suffix(" dB").text(format!("Nivel Talkback {letter}")),
+                );
+                if level_response.changed() {
+                    state.level = level_raw_from_db(level_db);
+                    let _ = self.commands.send(Command::Send(format!("/config/talk/{letter}/level"), OscValue::Float(state.level)));
+                }
+                let dim_response = ui.add_enabled(state.dim_seen && self.online, egui::Checkbox::new(&mut state.dim, "Atenuar monitores"));
+                if dim_response.changed() {
+                    let _ = self.commands.send(Command::Send(format!("/config/talk/{letter}/dim"), OscValue::Int(i32::from(state.dim))));
+                }
+                let latch_response = ui.add_enabled(state.latch_seen && self.online, egui::Checkbox::new(&mut state.latch, "Modo fijo (latch)"));
+                if latch_response.changed() {
+                    let _ = self.commands.send(Command::Send(format!("/config/talk/{letter}/latch"), OscValue::Int(i32::from(state.latch))));
+                }
+                ui.label(RichText::new("Activación y destinos por bus pendientes: falta confirmar el comando de pulsación/liberación y el mapa de bits de destino.").size(text_size(12.0)).color(theme().warning));
+            });
+            ui.add_space(8.0);
+        }
     }
 
     fn rename_window(&mut self, ctx: &egui::Context) {
@@ -765,6 +861,16 @@ impl eframe::App for X32App {
                         }
                     });
                 });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("CONTROL").size(text_size(14.0)).strong().color(theme().text_secondary));
+                    let selected = self.layer == Layer::Monitor;
+                    let fill = if selected { theme().accent } else { theme().surface };
+                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
+                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Monitor.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                        self.layer = Layer::Monitor;
+                    }
+                });
             });
             });
             ui.add_space(12.0);
@@ -898,7 +1004,9 @@ impl eframe::App for X32App {
             }
             });
 
-            if self.layer == Layer::FxRack {
+            if self.layer == Layer::Monitor {
+                egui::ScrollArea::vertical().show(ui, |ui| self.monitor_ui(ui));
+            } else if self.layer == Layer::FxRack {
                 egui::ScrollArea::vertical().show(ui, |ui| self.fx_rack_ui(ui));
             } else if matches!(self.layer, Layer::Ultranet | Layer::XlrOut | Layer::AuxOut) {
                 egui::ScrollArea::vertical().show(ui, |ui| self.output_routes_ui(ui));
