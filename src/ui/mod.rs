@@ -63,12 +63,12 @@ fn glass_frame(radius: u8, fill: Color32) -> Frame {
         .stroke(Stroke::new(1.0, theme().outline))
         .corner_radius(CornerRadius::same(radius))
         .inner_margin(egui::Margin::same(12))
-        .shadow(egui::Shadow {
+        .shadow(if theme().dark { egui::Shadow::NONE } else { egui::Shadow {
             offset: [0, 5],
             blur: 14,
             spread: 0,
             color: theme().shadow_tint,
-        })
+        }})
 }
 
 fn liquid_glass_frame(radius: u8) -> Frame {
@@ -80,12 +80,12 @@ fn liquid_glass_frame(radius: u8) -> Frame {
         ))
         .corner_radius(CornerRadius::same(radius))
         .inner_margin(egui::Margin::same(12))
-        .shadow(egui::Shadow {
+        .shadow(if theme().dark { egui::Shadow::NONE } else { egui::Shadow {
             offset: [0, 7],
             blur: 22,
             spread: 0,
             color: theme().shadow_tint,
-        })
+        }})
 }
 
 
@@ -462,6 +462,9 @@ impl eframe::App for X32App {
         let mut visuals = if self.settings.dark_theme { egui::Visuals::dark() } else { egui::Visuals::light() };
         visuals.panel_fill = theme().canvas;
         visuals.window_fill = theme().surface;
+        visuals.window_shadow = if theme().dark { egui::Shadow::NONE } else { visuals.window_shadow };
+        visuals.popup_shadow = if theme().dark { egui::Shadow::NONE } else { visuals.popup_shadow };
+        visuals.window_stroke = Stroke::new(1.0, theme().outline);
         visuals.extreme_bg_color = theme().surface;
         visuals.faint_bg_color = theme().surface_alt;
         visuals.widgets.noninteractive.bg_fill = theme().surface_alt;
@@ -503,12 +506,12 @@ impl eframe::App for X32App {
                         1.0,
                         theme().outline,
                     ))
-                    .shadow(egui::Shadow {
+                    .shadow(if theme().dark { egui::Shadow::NONE } else { egui::Shadow {
                         offset: [0, 5],
                         blur: 20,
                         spread: 0,
                         color: theme().shadow_tint,
-                    }),
+                    }}),
             )
             .show(root_ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -591,6 +594,37 @@ impl eframe::App for X32App {
                 });
             });
 
+        egui::Panel::bottom("live_status_bar").frame(
+            Frame::new().fill(theme().surface).stroke(Stroke::new(1.0, theme().outline))
+                .inner_margin(egui::Margin::symmetric(12, 6)),
+        ).show(root_ui, |ui| {
+            let solo_count = self.strips.iter().filter(|strip| strip.solo).count();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(if self.online { "[OK] Conectada" } else { "[!] Desconectada" })
+                    .size(text_size(13.0)).strong().color(if self.online { theme().success } else { theme().warning }));
+                ui.separator();
+                ui.label(RichText::new(format!("Solos activos: {solo_count}"))
+                    .size(text_size(13.0)).color(theme().text_main));
+                if solo_count > 0 && ui.add_enabled(self.online, egui::Button::new("Quitar solos")
+                    .fill(theme().warning).stroke(Stroke::new(1.0, theme().outline_bright))).clicked() {
+                    for strip in &mut self.strips {
+                        if strip.solo {
+                            strip.solo = false;
+                            if let Some(path) = strip.solo_path() {
+                                let _ = self.commands.send(Command::Send(path, OscValue::Int(0)));
+                            }
+                        }
+                    }
+                }
+                ui.separator();
+                ui.label(RichText::new(format!("Interfaz: {}", self.layer.label()))
+                    .size(text_size(13.0)).color(theme().text_secondary));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(&self.status).size(text_size(13.0)).color(theme().text_secondary));
+                });
+            });
+        });
+
         egui::CentralPanel::default().frame(Frame::new().fill(theme().canvas).inner_margin(egui::Margin::symmetric(16, 16))).show(root_ui, |ui| {
             if !self.online {
                 Frame::new().fill(theme().surface_alt).stroke(Stroke::new(1.0, theme().warning)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
@@ -600,21 +634,11 @@ impl eframe::App for X32App {
             }
             let canvas = ui.max_rect();
             let painter = ui.painter();
-            painter.circle_filled(
-                egui::pos2(canvas.right() - 130.0, canvas.top() + 120.0),
-                300.0,
-                theme().ambient_blue,
-            );
-            painter.circle_filled(
-                egui::pos2(canvas.left() + 120.0, canvas.bottom() - 70.0),
-                260.0,
-                theme().ambient_violet,
-            );
-            painter.circle_stroke(
-                egui::pos2(canvas.right() - 170.0, canvas.top() + 150.0),
-                380.0,
-                Stroke::new(1.0, theme().ambient_outline),
-            );
+            if !theme().dark {
+                painter.circle_filled(egui::pos2(canvas.right() - 130.0, canvas.top() + 120.0), 300.0, theme().ambient_blue);
+                painter.circle_filled(egui::pos2(canvas.left() + 120.0, canvas.bottom() - 70.0), 260.0, theme().ambient_violet);
+                painter.circle_stroke(egui::pos2(canvas.right() - 170.0, canvas.top() + 150.0), 380.0, Stroke::new(1.0, theme().ambient_outline));
+            }
             // Use the visible, DPI-scaled egui clip rectangle, not the layout's
             // potentially unbounded available height inside a scroll area.
             let visible_height = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
@@ -707,20 +731,6 @@ impl eframe::App for X32App {
             ui.add_space(12.0);
             }
 
-            let solo_count = self.strips.iter().filter(|strip| strip.solo).count();
-            if solo_count > 0 {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("SOLO ACTIVO · {solo_count}")).strong().color(theme().warning));
-                    if ui.add_enabled(self.online, egui::Button::new("Quitar todos los solos")).clicked() {
-                        for strip in &mut self.strips {
-                            if strip.solo {
-                                if let Some(path) = strip.solo_path() { let _ = self.commands.send(Command::Send(path, OscValue::Int(0))); }
-                                strip.solo = false;
-                            }
-                        }
-                    }
-                });
-            }
             ui.label(RichText::new("Atajos: ←/→ canal · ↑/↓ fader · M mute · S solo · 1–9 capa · Esc cerrar").size(text_size(12.0)).color(theme().text_secondary));
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Grupos de mute").strong().color(theme().accent_text));
@@ -803,15 +813,6 @@ impl eframe::App for X32App {
                 });
                 ui.add_space(10.0);
             }
-            liquid_glass_frame(16).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("VISTA DE DIRECTO").size(text_size(14.0)).strong().color(theme().accent_text));
-                    ui.label(RichText::new("Controles grandes, contraste claro y canales ajustados al ancho disponible.").size(text_size(14.0)).color(theme().text_secondary));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("RUST  ·  EGUI  ·  OSC/UDP").size(text_size(13.0)).monospace().color(theme().text_secondary));
-                    });
-                });
-            });
             });
 
             if self.layer == Layer::FxRack {

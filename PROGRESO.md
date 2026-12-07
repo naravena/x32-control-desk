@@ -17,7 +17,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 8 | bloqueada | No se añadieron controles de Monitor/Talkback: faltan formatos de valores y mapa de destinos confirmados para la Rack. |
 | 9 | bloqueada | No se añadió lectura de escenas: falta confirmar el formato de respuesta y cómo identificar la escena actual sin comandos de escritura. |
 | 10 | bloqueada | No se activaron GR ni RTA: el bloque de medidores y su empaquetado no están confirmados con índices/escala verificables. |
-| 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
+| 11 | hecha parcialmente | Superficies oscuras, barra fija, roles semánticos, rueda/restablecimiento y feedback de control; cambio externo no resaltado. |
 
 ## Registro de ejecución
 
@@ -102,3 +102,9 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - No se decodificó GR del bloque `/meters/16`: aunque hay referencias a campos empaquetados, no quedó confirmado el índice exacto por canal/compresor/gate ni la escala para la X32 Rack. No se dibuja GR para evitar indicar una reducción inexistente o invertida.
 - RTA no implementado ni suscrito. `/meters/15` y las rutas de selección de fuente siguen por verificar; no se conoce de forma fiable el empaquetado, número de bandas ni escala. Tampoco se añadieron comandos de suscripción.
 - No se enviaron comandos OSC ni se cambió la mezcla. Verificar los bloques y su contrato con documentación de protocolo/firmware antes de habilitar estas vistas.
+### Fase 11 hecha parcialmente
+- Los roles danger/warning/success/selection/neutral de Theme se usan para mute/clip, solo/avisos, señal, selección/foco y estado neutro. El tema oscuro usa fondo, tarjeta y control en tres niveles; se quitaron sombras de tarjetas, paneles, ventanas y popups y se conservan bordes.
+- Añadida barra inferior fija con estado en texto, solos activos con acción para quitarlos y capa actual. Se retiró el pie decorativo anterior.
+- Rueda del ratón sobre fader cambia nivel: Shift = fino, Ctrl = grande; envía el valor final por la ruta existente. Doble clic del panorama lo centra. EQ admite rueda para Q y doble clic para ganancia 0 dB. Al arrastrar fader/EQ aparece el valor junto al puntero. Los botones activos mute/solo muestran borde contrastado.
+- Las transiciones egui duran 120 ms y usan el ajuste Reducir animaciones existente. El resaltado breve de cambios externos queda pendiente: el flujo actual no marca el origen de cada actualización lo suficiente para separar con seguridad cambios de mesa y ediciones locales.
+- El color de canal sigue bloqueado por formato OSC no verificado; por tanto, no colorea aún nombre ni curva EQ. No se conectó a la mesa. Verificar especialmente fader/pan/EQ con rueda/restablecimiento, barra de estado y ambos temas en monitor de directo.

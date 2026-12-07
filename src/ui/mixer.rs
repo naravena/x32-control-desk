@@ -223,6 +223,19 @@ impl X32App {
                     if fader_response.double_clicked() {
                         channel.fader = 0.75;
                     }
+                    if fader_response.hovered() {
+                        let (wheel_y, modifiers) = ui.input(|input| {
+                            let wheel_y = input.raw.events.iter().filter_map(|event| {
+                                if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
+                            }).sum::<f32>();
+                            (wheel_y, input.modifiers)
+                        });
+                        if wheel_y.abs() > f32::EPSILON {
+                            let step = if modifiers.ctrl { 0.05 } else if modifiers.shift { 0.002 } else { 0.01 };
+                            channel.fader = (channel.fader - wheel_y.signum() * step).clamp(0.0, 1.0);
+                            fader_finished = true;
+                        }
+                    }
                     let knob_center = egui::pos2(
                         fader_rect.center().x,
                         egui::lerp(knob_bottom..=knob_top, channel.fader),
@@ -255,6 +268,18 @@ impl X32App {
                             if fader_response.hovered() { theme().accent } else { theme().text_main },
                         ),
                     );
+                    if fader_response.dragged() {
+                        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+                            let value = fader_db(channel.fader).map(|db| format!("{db:+.1} dB"))
+                                .unwrap_or_else(|| "−∞ dB".into());
+                            let label_pos = pointer + Vec2::new(18.0, -16.0);
+                            let galley = painter.layout_no_wrap(value, egui::FontId::proportional(text_size(13.0)), theme().text_main);
+                            let rect = egui::Rect::from_min_size(label_pos - Vec2::new(5.0, 3.0), galley.size() + Vec2::splat(10.0));
+                            painter.rect_filled(rect, 5.0, theme().surface_alt);
+                            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme().outline_bright), egui::StrokeKind::Inside);
+                            painter.galley(rect.min + Vec2::splat(5.0), galley, theme().text_main);
+                        }
+                    }
                 });
                 if connected
                     && (fader_finished || ((channel.fader - old_fader).abs() > 0.0005
@@ -306,6 +331,7 @@ impl X32App {
                             .color(mute_text_color),
                         )
                         .fill(mute_fill)
+                        .stroke(Stroke::new(if (send_mode && channel.on) || (!send_mode && !channel.on) { 2.0 } else { 1.0 }, if (send_mode && channel.on) || (!send_mode && !channel.on) { theme().on_accent } else { theme().outline }))
                         .corner_radius(7)
                         .min_size(Vec2::new(strip_width - 20.0, button_height)),
                     )
@@ -343,6 +369,7 @@ impl X32App {
                                     .color(theme().text_main),
                             )
                             .fill(solo_fill)
+                            .stroke(Stroke::new(if channel.solo { 2.0 } else { 1.0 }, if channel.solo { theme().on_accent } else { theme().outline }))
                             .corner_radius(7)
                             .min_size(Vec2::new(strip_width - 20.0, button_height)),
                         )

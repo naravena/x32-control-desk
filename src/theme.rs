@@ -10,6 +10,7 @@ pub(super) fn text_size(size: f32) -> f32 {
 
 #[derive(Clone, Copy)]
 pub(super) struct Theme {
+    pub(super) dark: bool,
     pub(super) accent: Color32,
     pub(super) accent_text: Color32,
     pub(super) accent_hover: Color32,
@@ -56,6 +57,7 @@ impl Theme {
         ];
         if dark {
             Self {
+                dark: true,
                 accent: Color32::from_rgb(0, 105, 177), accent_text: Color32::from_rgb(111, 191, 255),
                 accent_hover: Color32::from_rgb(87, 181, 244), accent_soft: Color32::from_rgb(35, 54, 72),
                 canvas: Color32::from_rgb(17, 24, 33), surface: Color32::from_rgb(29, 39, 51),
@@ -81,6 +83,7 @@ impl Theme {
             }
         } else {
             Self {
+                dark: false,
                 accent: Color32::from_rgb(0, 90, 158), accent_text: Color32::from_rgb(0, 90, 158),
                 accent_hover: Color32::from_rgb(0, 78, 138), accent_soft: Color32::from_rgb(224, 240, 252),
                 canvas: Color32::from_rgb(229, 239, 249), surface: Color32::WHITE,

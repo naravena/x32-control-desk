@@ -147,7 +147,20 @@ impl X32App {
             }
             let mut pan = linear_from_raw(process.pan, -100.0, 100.0);
             let old_pan = pan;
-            ui.add(egui::Slider::new(&mut pan, -100.0..=100.0).step_by(2.0).text("Panorama").custom_formatter(|value, _| if value.abs() < 1.0 { "Centro".into() } else if value < 0.0 { format!("L {:.0}%", value.abs()) } else { format!("R {:.0}%", value) }));
+            let pan_response = ui.add(egui::Slider::new(&mut pan, -100.0..=100.0).step_by(2.0).text("Panorama").custom_formatter(|value, _| if value.abs() < 1.0 { "Centro".into() } else if value < 0.0 { format!("L {:.0}%", value.abs()) } else { format!("R {:.0}%", value) }));
+            if pan_response.double_clicked() { pan = 0.0; }
+            if pan_response.hovered() {
+                let (wheel_y, modifiers) = ui.input(|input| {
+                    let wheel_y = input.raw.events.iter().filter_map(|event| {
+                        if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
+                    }).sum::<f32>();
+                    (wheel_y, input.modifiers)
+                });
+                if wheel_y.abs() > f32::EPSILON {
+                    let step = if modifiers.ctrl { 10.0 } else if modifiers.shift { 0.5 } else { 2.0 };
+                    pan = (pan - wheel_y.signum() * step).clamp(-100.0, 100.0);
+                }
+            }
             if (pan - old_pan).abs() > 0.01 {
                 process.pan = linear_to_raw(pan, -100.0, 100.0);
                 if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/mix/pan"), OscValue::Float(process.pan))); }

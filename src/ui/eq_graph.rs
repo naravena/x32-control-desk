@@ -165,15 +165,31 @@ pub(super) fn draw_eq_graph(
                 }
             }
         }
-        let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
+        let scroll_y = ui.input(|input| input.raw.events.iter().filter_map(|event| {
+            if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
+        }).sum::<f32>());
+        let mut value_hint = None;
         if scroll_y.abs() > f32::EPSILON {
-            if let Some((index, distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
+            if let Some((index, _distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
                 let band = &bands[index];
                 let q = (eq_q_from_raw(band.q) * if scroll_y > 0.0 { 1.1 } else { 1.0 / 1.1 }).clamp(0.3, 10.0);
                 edit = Some(EqGraphEdit::BandQ { index, q });
                 selected = Some(index);
-                let _ = distance;
+                value_hint = Some(format!("Q {q:.2}"));
             }
+        }
+        if response.dragged() {
+            let frequency = eq_frequency_from_raw(((pointer.x - plot.left()) / plot.width()).clamp(0.0, 1.0), 20.0, 20_000.0);
+            let gain = ((plot.center().y - pointer.y) / plot.height() * 36.0).clamp(-15.0, 15.0);
+            value_hint = Some(format!("{frequency:.0} Hz · {gain:+.1} dB"));
+        }
+        if let Some(label) = value_hint {
+            let galley = painter.layout_no_wrap(label, egui::FontId::proportional(text_size(13.0)), theme().text_main);
+            let label_pos = pointer + Vec2::new(14.0, -18.0);
+            let rect = egui::Rect::from_min_size(label_pos - Vec2::new(5.0, 3.0), galley.size() + Vec2::splat(10.0));
+            painter.rect_filled(rect, 5.0, theme().surface_alt);
+            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme().outline_bright), egui::StrokeKind::Inside);
+            painter.galley(rect.min + Vec2::splat(5.0), galley, theme().text_main);
         }
         response.on_hover_text("Arrastra los puntos: horizontal = frecuencia; vertical = ganancia. Rueda = Q; doble clic = ganancia 0 dB. Los controles numéricos permiten ajuste preciso.");
     }
