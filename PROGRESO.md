@@ -12,7 +12,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 1 | Hecha | Corregir fader final/reset, mute groups, estado MUTE y altura de tiras. |
 | 2 | Hecha | Centralizar tema, añadir claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | Hecha | Añadir atajos, medidores con pico/clip y control global de solo. |
-| 4 | Bloqueada | Panel fijo de canal con pestañas; requiere refactorizar las ventanas actuales. |
+| 4 | Hecha | Ventanas flotantes de canal, gate, dinamica y EQ reutilizadas dentro del panel fijo derecho con pestañas; EQ de bus conserva su ventana propia. |
 | 5 | Parcial | Editar nombre y usar color de canal solo con ruta/formato OSC verificado. |
 | 6 | Parcial | Persistir IP, detectar desconexión y reconectar; descubrimiento y parser quedan pendientes. |
 | 7 | Parcial | Activar AccessKit, etiquetas, foco y gestos EQ; falta validación con lector de pantalla Windows. |
@@ -54,8 +54,7 @@ Flechas para canal/fader, M, S, 1-9 y Esc; se ignoran atajos al editar texto. Me
 
 ### Fase 4 - panel fijo
 
-Bloqueada. Las ventanas Canal/Gate/Dinámica/EQ tienen estado y lógica OSC compartidos con ventanas flotantes; no se sustituyeron parcialmente para evitar controles duplicados o destinos de canal inconsistentes. No hubo cambios de código en esta fase.
-
+Hecha. Canal, Gate, Dinamica y EQ de canal comparten un panel lateral derecho con selector de canal, pestañas y boton Cerrar. El panel reserva espacio de layout; no tapa las tiras, y el scroll horizontal del mezclador sigue disponible en la ventana minima de 720x560. El contenido y las rutas OSC existentes se reutilizaron; no se añadieron comandos OSC. EQ de bus conserva su ventana independiente. `cargo build --release` termina correctamente. No se pudo comprobar el aspecto ni el flujo con ventana estrecha en esta sesion; revisar la distribucion del EQ y el cambio entre pestañas/canales.
 ### Fase 5 - identidad de canal
 
 Edición de nombre por doble clic, Enter confirma, Esc cancela y límite 12; elipsis y tooltip para modo compacto. Selector de color y color en presets no implementados hasta confirmar formato. Confirmar el nombre en la mesa real.

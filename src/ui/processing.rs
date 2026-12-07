@@ -1,6 +1,88 @@
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProcessingTab { Channel, Gate, Dynamics, Eq }
+
 impl X32App {
+    fn select_processing_panel(&mut self, tab: ProcessingTab) {
+        let index = self.selected_processing_channel.min(CHANNELS - 1);
+        self.preamp_open = (tab == ProcessingTab::Channel).then_some(index);
+        self.gate_open = (tab == ProcessingTab::Gate).then_some(index);
+        self.dynamics_open = (tab == ProcessingTab::Dynamics).then_some(index);
+        self.eq_open = (tab == ProcessingTab::Eq).then_some(index);
+        self.processing_panel_open = true;
+        let channel = index + 1;
+        if tab == ProcessingTab::Eq { let _ = self.commands.send(Command::RequestEq(channel)); }
+        let _ = self.commands.send(Command::RequestChannelProcessing(channel));
+    }
+
+    pub(super) fn processing_panel(&mut self, parent_ui: &mut egui::Ui) {
+        if !self.processing_panel_open { return; }
+        let tab = if self.gate_open.is_some() { ProcessingTab::Gate }
+            else if self.dynamics_open.is_some() { ProcessingTab::Dynamics }
+            else if self.eq_open.is_some() { ProcessingTab::Eq }
+            else { ProcessingTab::Channel };
+        let mut close_panel = false;
+        egui::Panel::right("channel_processing_panel")
+            .resizable(true)
+            .default_size(420.0)
+            .size_range(360.0..=540.0)
+            .show(parent_ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("Procesado de canal");
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Cerrar").on_hover_text("Ocultar el panel de procesado").clicked() { close_panel = true; }
+                    });
+                });
+                let previous_target = self.selected_processing_channel;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Canal");
+                    egui::ComboBox::from_id_salt("channel_processing_sidepanel_target")
+                        .selected_text(format!("{} · {}", self.strips[self.selected_processing_channel].short_label(), self.strips[self.selected_processing_channel].name))
+                        .show_ui(ui, |ui| {
+                            for (index, channel) in self.strips.iter().take(CHANNELS).enumerate() {
+                                ui.selectable_value(&mut self.selected_processing_channel, index, format!("{} · {}", channel.short_label(), channel.name));
+                            }
+                        });
+                });
+                if self.selected_processing_channel != previous_target {
+                    self.select_processing_panel(tab);
+                }
+                let target = self.selected_processing_channel;
+                ui.horizontal_wrapped(|ui| {
+                    for (candidate, label) in [
+                        (ProcessingTab::Channel, "Canal"),
+                        (ProcessingTab::Gate, "Gate"),
+                        (ProcessingTab::Dynamics, "Dinámica"),
+                        (ProcessingTab::Eq, "EQ"),
+                    ] {
+                        if ui.selectable_label(tab == candidate, label).clicked() {
+                            self.select_processing_panel(candidate);
+                        }
+                    }
+                });
+                if self.selected_processing_channel == target {
+                    // Keep the active processing view pointed at the channel chosen above.
+                    if let Some(index) = self.preamp_open.as_mut() { *index = target; }
+                    if let Some(index) = self.gate_open.as_mut() { *index = target; }
+                    if let Some(index) = self.dynamics_open.as_mut() { *index = target; }
+                    if let Some(index) = self.eq_open.as_mut() { *index = target; }
+                }
+                ui.separator();
+                if !self.online {
+                    ui.label(RichText::new("Sin conexión: valores locales; los cambios no se envían a la mesa.")
+                        .color(theme().warning));
+                }
+                match tab {
+                    ProcessingTab::Channel => self.preamp_panel(ui),
+                    ProcessingTab::Gate => self.gate_panel(ui),
+                    ProcessingTab::Dynamics => self.dynamics_panel(ui),
+                    ProcessingTab::Eq => self.eq_panel(ui),
+                }
+            });
+        if close_panel { self.processing_panel_open = false; }
+    }
+
     pub(super) fn bus_eq_window(&mut self, ctx: &egui::Context) {
         let Some(index) = self.bus_eq_open else { return; };
         let Some(bus_strip) = self.strips.iter().find(|strip| strip.kind == StripKind::Bus && strip.number == index + 1) else {
@@ -113,7 +195,7 @@ impl X32App {
         if !keep_open { self.bus_eq_open = None; }
         self.selected_bus_eq_band = selected_band;
     }
-    pub(super) fn preamp_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn preamp_panel(&mut self, parent_ui: &mut egui::Ui) {
         let Some(index) = self.preamp_open else {
             return;
         };
@@ -122,16 +204,10 @@ impl X32App {
             return;
         };
         let channel_number = channel.number;
-        let title = format!(
-            "CANAL / PREAMP - {} - {}",
-            channel.short_label(),
-            channel.name
-        );
         let connected = self.online;
         let commands = self.commands.clone();
-        let mut keep_open = true;
         let process = &mut self.channel_processing[index];
-        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(430.0).show(ctx, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(parent_ui, |ui| {
             ui.label("Trim digital (solo tiene efecto en fuentes digitales)");
             let mut trim = linear_from_raw(process.trim, -18.0, 18.0);
             let old_trim = trim;
@@ -191,25 +267,20 @@ impl X32App {
             ui.label("La ganancia analógica y +48 V dependen del preamplificador físico asociado al canal. Se dejan fuera de esta pantalla para evitar cambiar una entrada equivocada.");
             if !process.seen { ui.colored_label(theme().warning, "Aún no se han leído valores de la mesa."); }
         });
-        if !keep_open {
-            self.preamp_open = None;
-        }
     }
 
-    pub(super) fn gate_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn gate_panel(&mut self, parent_ui: &mut egui::Ui) {
         let Some(index) = self.gate_open else { return };
         let Some(channel) = self.strips.get(index) else {
             self.gate_open = None;
             return;
         };
         let channel_number = channel.number;
-        let title = format!("GATE - {} - {}", channel.short_label(), channel.name);
         let connected = self.online;
         let commands = self.commands.clone();
-        let mut keep_open = true;
         let process_seen = self.channel_processing[index].seen;
         let gate = &mut self.channel_processing[index].gate;
-        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(490.0).show(ctx, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(parent_ui, |ui| {
             let old_on = gate.on;
             ui.checkbox(&mut gate.on, "Gate activado");
             if old_on != gate.on && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/on"), OscValue::Int(i32::from(gate.on)))); }
@@ -243,12 +314,9 @@ impl X32App {
             if (release - old).abs() > 0.001 { gate.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/release"), OscValue::Float(gate.release))); } }
             if !process_seen { ui.colored_label(theme().warning, "Valores locales de inicio; conecta la mesa para leer el canal antes de editarlo."); }
         });
-        if !keep_open {
-            self.gate_open = None;
-        }
     }
 
-    pub(super) fn dynamics_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn dynamics_panel(&mut self, parent_ui: &mut egui::Ui) {
         let Some(index) = self.dynamics_open else {
             return;
         };
@@ -257,12 +325,10 @@ impl X32App {
             return;
         };
         let channel_number = channel.number;
-        let title = format!("DINAMICA - {} - {}", channel.short_label(), channel.name);
         let connected = self.online;
         let commands = self.commands.clone();
-        let mut keep_open = true;
         let dyns = &mut self.channel_processing[index].dynamics;
-        egui::Window::new(title).open(&mut keep_open).resizable(true).default_width(500.0).show(ctx, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(parent_ui, |ui| {
             let old_on = dyns.on; ui.checkbox(&mut dyns.on, "Dinámica activada");
             if old_on != dyns.on && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/on"), OscValue::Int(i32::from(dyns.on)))); }
             ui.horizontal(|ui| {
@@ -308,18 +374,14 @@ impl X32App {
             if (mix - old).abs() > 0.001 { dyns.mix = linear_to_raw(mix, 0.0, 100.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mix"), OscValue::Float(dyns.mix))); } }
             ui.label("La compresión y el make-up afectan al nivel. Compara con el mismo volumen percibido.");
         });
-        if !keep_open {
-            self.dynamics_open = None;
-        }
     }
 
-    pub(super) fn eq_window(&mut self, ctx: &egui::Context) {
+    pub(super) fn eq_panel(&mut self, parent_ui: &mut egui::Ui) {
         let Some(channel_index) = self.eq_open else { return; };
         let Some(channel) = self.strips.get(channel_index) else {
             self.eq_open = None;
             return;
         };
-        let title = format!("EQ · {} · {}", channel.short_label(), channel.name);
         let channel_number = channel.number;
         let connected = self.online;
         let commands = self.commands.clone();
@@ -327,16 +389,10 @@ impl X32App {
         let channel_presets = self.channel_presets.clone();
         let mut selected_preset = self.selected_eq_preset.min(presets.len().saturating_sub(1));
         let mut selected_band = self.selected_eq_band.min(3);
-        let mut keep_open = true;
         let eq = &mut self.channel_eq[channel_index];
         let processing = &mut self.channel_processing[channel_index];
 
-        egui::Window::new(title)
-            .open(&mut keep_open)
-            .resizable(true)
-            .default_size([900.0, 720.0])
-            .min_width(560.0)
-            .show(ctx, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(parent_ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let status = if eq.seen {
                         "Sincronizado con la mesa"
@@ -535,7 +591,6 @@ impl X32App {
                 });
             });
 
-        if !keep_open { self.eq_open = None; }
         self.selected_eq_band = selected_band;
         self.selected_eq_preset = selected_preset;
     }

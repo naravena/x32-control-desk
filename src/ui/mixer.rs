@@ -395,7 +395,13 @@ impl X32App {
             self.rename_draft = name;
         }
         if open_eq {
+            self.selected_processing_channel = index.min(CHANNELS - 1);
+            self.selected_strip = index;
             self.eq_open = Some(index);
+            self.preamp_open = None;
+            self.gate_open = None;
+            self.dynamics_open = None;
+            self.processing_panel_open = true;
             let _ = command_sender.send(Command::RequestEq(channel_number));
             let _ = command_sender.send(Command::RequestChannelProcessing(channel_number));
         }

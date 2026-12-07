@@ -55,7 +55,7 @@ pub(super) fn draw_eq_graph(
     selected_band: usize,
     enabled: bool,
 ) -> (Option<EqGraphEdit>, Option<usize>) {
-    let width = ui.available_width().max(420.0);
+    let width = ui.available_width().max(320.0);
     let (outer, response) = ui.allocate_exact_size(
         Vec2::new(width, 258.0),
         egui::Sense::click_and_drag(),

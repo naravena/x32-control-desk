@@ -115,6 +115,7 @@ pub(super) struct X32App {
     sends_on_fader: bool,
     settings: UiSettings,
     settings_open: bool,
+    processing_panel_open: bool,
     rename_target: Option<usize>,
     rename_draft: String,
     eq_open: Option<usize>,
@@ -175,6 +176,7 @@ impl X32App {
             sends_on_fader: false,
             settings,
             settings_open: false,
+            processing_panel_open: false,
             rename_target: None,
             rename_draft: String::new(),
             eq_open: None,
@@ -324,6 +326,7 @@ impl X32App {
             egui::Key::Num9 => self.layer = Layer::XlrOut,
             egui::Key::Escape => {
                 if self.rename_target.is_some() { self.rename_target = None; }
+                else if self.processing_panel_open { self.processing_panel_open = false; }
                 else if self.eq_open.take().is_some() || self.bus_eq_open.take().is_some() { }
                 else if self.preamp_open.take().is_some() || self.gate_open.take().is_some() || self.dynamics_open.take().is_some() { }
                 else { self.settings_open = false; }
@@ -625,6 +628,8 @@ impl eframe::App for X32App {
             });
         });
 
+        self.processing_panel(root_ui);
+
         egui::CentralPanel::default().frame(Frame::new().fill(theme().canvas).inner_margin(egui::Margin::symmetric(16, 16))).show(root_ui, |ui| {
             if !self.online {
                 Frame::new().fill(theme().surface_alt).stroke(Stroke::new(1.0, theme().warning)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
@@ -711,18 +716,22 @@ impl eframe::App for X32App {
                     let channel_number = target + 1;
                     if ui.add_sized([100.0, 42.0], egui::Button::new(RichText::new("Canal").strong()).corner_radius(8)).clicked() {
                         self.preamp_open = Some(target); self.gate_open = None; self.dynamics_open = None; self.eq_open = None;
+                        self.processing_panel_open = true;
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
                     if ui.add_sized([90.0, 42.0], egui::Button::new(RichText::new("Gate").strong()).corner_radius(8)).clicked() {
                         self.gate_open = Some(target); self.preamp_open = None; self.dynamics_open = None; self.eq_open = None;
+                        self.processing_panel_open = true;
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
                     if ui.add_sized([110.0, 42.0], egui::Button::new(RichText::new("Dinámica").strong()).corner_radius(8)).clicked() {
                         self.dynamics_open = Some(target); self.preamp_open = None; self.gate_open = None; self.eq_open = None;
+                        self.processing_panel_open = true;
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
                     if ui.add_sized([120.0, 42.0], egui::Button::new(RichText::new("EQ y presets").strong().color(theme().on_accent)).fill(theme().accent).corner_radius(8)).clicked() {
                         self.eq_open = Some(target); self.preamp_open = None; self.gate_open = None; self.dynamics_open = None;
+                        self.processing_panel_open = true;
                         let _ = self.commands.send(Command::RequestEq(channel_number));
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
@@ -836,10 +845,6 @@ impl eframe::App for X32App {
 
         });
         self.bus_eq_window(&ctx);
-        self.preamp_window(&ctx);
-        self.gate_window(&ctx);
-        self.dynamics_window(&ctx);
-        self.eq_window(&ctx);
         self.rename_window(&ctx);
     }
 }
