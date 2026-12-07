@@ -15,8 +15,8 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
 - Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; no incluyen la fuente, los envios ni el fader.
 - Botones de activacion de los seis mute groups.
-- Interfaz Fluent 2 inspirada: paleta clara de alto contraste, superficies separadas, texto más legible, botones de 48 px y espaciado basado en múltiplos de 4 px.
-- Navegacion agrupada por mezcla y salidas, con una breve descripcion de cada vista y atajos contextuales.
+- Interfaz con tema oscuro predeterminado, tema claro alternativo, bordes y roles semanticos. AccessKit habilitado; lector de pantalla y contraste aun pendientes de verificacion en Windows.
+- Navegacion por mezcla y salidas; barra inferior fija con conexion, solos activos y capa actual.
 - Ajustes persistentes de escala de interfaz, ancho de pista, ancho/alto de fader, alto de botones y diámetro independiente del pomo del fader. Las pistas empiezan en 120 px y el pomo en 48 px (ajustable de 20 a 64 px); se puede reducir el ancho para mostrar más canales y la pista se ensancha automáticamente si el pomo lo necesita.
 - Los faders incluyen una base gris clara y un carril contrastado para que se distingan claramente del medidor incluso con brillo de pantalla alto.
 - Sincronización OSC periódica.
@@ -49,3 +49,24 @@ target\release\x32-control-desk.exe --probe 192.168.1.113
 ```
 
 La prueba consulta información de la mesa y medidores durante unos segundos; no envía cambios de mezcla. Si Windows solicita permiso de red, permite la comunicación en redes privadas para recibir respuestas UDP.
+
+## Atajos de teclado
+
+Los atajos de mezcla solo actuan cuando no hay un campo de texto con foco:
+
+- Flecha izquierda/derecha: seleccionar canal anterior/siguiente.
+- Flecha arriba/abajo: mover el fader seleccionado; Shift reduce el paso.
+- M: activar o quitar mute del canal seleccionado.
+- S: activar o quitar solo.
+- 1-9: cambiar de capa.
+- Esc: cerrar el panel/ventana de procesado abierto.
+
+## Ajustes de interfaz
+
+En **Apariencia** puedes cambiar tema claro/oscuro, escala de interfaz, tamano de texto (0,85x-1,5x), reducir animaciones, ancho de pista, ancho/alto del fader, alto de botones y diametro del pomo. Los ajustes se guardan localmente.
+
+Sobre el mezclador, la rueda cambia el nivel del fader; Shift aplica paso fino y Ctrl paso grande. Doble clic restablece fader a 0 dB y panorama al centro. En el grafico EQ, la rueda sobre un punto ajusta Q y el doble clic devuelve su ganancia a 0 dB. Estos gestos envian el cambio a la mesa solo cuando se usan directamente.
+
+## Seguridad y verificacion
+
+La app no ha sido probada con la X32 Rack real en esta ejecucion. Antes de usarla en directo, verifica la reconexion, el estado de mute groups, fader/mute/solo, EQ, panorama, envios y ruteos. El selector de color, Talkback/Monitor, escenas, GR y RTA se mantienen deshabilitados o ausentes hasta confirmar su contrato OSC.

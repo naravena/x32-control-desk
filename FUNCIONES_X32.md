@@ -4,20 +4,20 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 
 | Area de X32-Edit | Estado en Control Desk | Alcance actual / pendiente |
 |---|---|---|
-| Conexion | Parcial | Conexion OSC/UDP a una mesa por IP; funciona sobre la red local cableada o Wi-Fi. Sin lista de varias mesas ni sincronizacion completa de shows PC↔mesa. |
+| Conexion | Implementado, sin verificar en mesa real | Conexion OSC/UDP a una mesa por IP, ultima IP persistente y reconexion automatica. Descubrimiento broadcast y lectura de modelo/firmware pendientes. |
 | Trabajo offline | Parcial | Se pueden preparar controles de canal y guardar presets locales. Aun no hay editor offline completo de escenas con todos los parametros. |
-| Canales: mezcla | Implementado | Fader, mute, solo, medidor; envios a buses en modo sends-on-fader; panorama. |
-| Canales: procesado | Implementado | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ; curva visual orientativa con puntos arrastrables, controles de banda y presets locales del procesado de canal. |
-| Canales: identidad y fuente | Parcial | Se muestra el nombre leido. Falta editar nombre, color/icono y asignar fuentes de entrada de todas las interfaces. |
-| Grupos | Parcial | Asignacion de canal a 8 DCA y 6 mute groups, y botones de mute group. Falta editar grupos desde una vista de asignaciones y probar el ciclo real en la mesa. |
+| Canales: mezcla | Implementado, sin verificar en mesa real | Fader con envio final al soltar, rueda y reset; mute, solo, medidor, envios a buses, panorama con reset y atajos de teclado. |
+| Canales: procesado | Implementado, sin verificar en mesa real | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ. El EQ incluye curva orientativa, puntos arrastrables, rueda para Q, doble clic para ganancia 0 dB y presets locales. |
+| Canales: identidad y fuente | Parcial, sin verificar en mesa real | Nombre editable por doble clic (maximo 12 caracteres). Color deshabilitado hasta verificar ruta/formato OSC; fuente de entrada no implementada. |
+| Grupos | Parcial, sin verificar en mesa real | Asignacion a 8 DCA, seis mute groups con lectura/alternancia y boton global para quitar solos. Falta administrar grupos en una vista dedicada y verificarlo en Rack real. |
 | Buses y monitores | Parcial | 16 masters, envios desde canales y EQ de seis bandas en cada bus con curva visual y edicion directa de bandas. Falta dinamica del bus, modo mono/estereo, panorama y otras opciones de bus. |
 | Main y matrices | Parcial | Niveles y mute/solo de Main LR, Mono/C y matrices. Falta procesado detallado y asignacion completa de fuentes. |
 | Efectos | Parcial | Se controlan los retornos FX 1-8 y se editan fuentes, Stereo Delay, Hall/Plate Reverb y Stereo Chorus en slots 1-4. Faltan slots 5-8, otros algoritmos, inserciones avanzadas y presets/libreria de efectos; la comunicacion debe comprobarse con la X32 Rack real. |
 | Routing | Parcial | Ruteo de XLR, Aux Out y Ultranet P16. Falta routing completo de entradas, AES50, tarjeta USB/expansion, bancos y presets de routing. |
-| Talkback y monitor | Pendiente | Falta controlar talkback, destino, solo/dim y funciones de escucha. Los buses permiten preparar mezclas de monitores. |
-| Scenes, snippets y cue list | Pendiente | No se leen ni escriben archivos de show/scene ni se administran cues. Los presets de canal no reemplazan una scene de X32. |
+| Talkback y monitor | Bloqueado | No hay controles. Rutas, formatos de nivel/latch, destinos y lectura inicial deben confirmarse antes de permitir cambios que puedan activar audio. |
+| Scenes, snippets y cue list | Bloqueado | No se implementa lectura ni escritura: los formatos de respuesta y escena actual no se han confirmado. No hay comandos de carga, guardado ni borrado. |
 | Libreria | Parcial | Presets EQ y presets locales de canal con EQ, gate, dinamica, trim, polaridad, panorama y grupos. No incluyen fuente, envios ni fader; tampoco FX o routing. |
-| Medicion y RTA | Parcial | Medidores de nivel de canales/salidas. Falta gain reduction, RTA de 100 bandas y vista espectral. |
+| Medicion y RTA | Parcial | Medidores de nivel con pico retenido y CLIP. GR y RTA no implementados hasta confirmar indices, decodificacion y escalas de los bloques empaquetados. |
 | Grabador USB / interfaz DAW | No previsto por OSC | La app no transporta audio ni configura el controlador/driver multicanal USB. La grabacion depende de la mesa, la tarjeta y el DAW. |
 | Control DAW | Pendiente | Mackie Control/HUI y transporte no implementados. |
 | Superficie fisica X32 | Fuera de alcance actual | No reprograma encoders, botones y faders fisicos. La app tiene sus propias capas, controles y preferencias visuales. |
@@ -35,3 +35,11 @@ En los canales de entrada, el protocolo X32 expone cuatro bandas de EQ parametri
 4. Anadir FX y libreria de procesadores.
 5. Investigar formato y sincronizacion de scenes/snippets/cues antes de escribir en la mesa; una carga completa puede reemplazar muchos parametros.
 6. Despues, RTA, talkback, control DAW y utilidades compatibles con OSC.
+
+## Estado de las fases 0-11
+
+La fase 0 separa la aplicacion en modulos. Las fases 1-3 y 7 estan implementadas; 4 esta bloqueada por una refactorizacion de paneles; 5 y 6 estan parciales; 8-10 bloqueadas por contratos OSC/medidores no verificados; 11 parcial. El detalle de lo que falta y de las rutas por verificar esta en `PROGRESO.md`.
+
+La compilacion release termina correctamente. No se ha conectado ni probado esta version en una X32 Rack real: las funciones marcadas «sin verificar en mesa real» requieren una comprobacion antes de usarlas en directo.
+
+En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El color de canal sigue deshabilitado hasta verificar el formato OSC.
