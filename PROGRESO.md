@@ -1,0 +1,37 @@
+# Progreso de X32 Control Desk
+
+## Estado general
+Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni escribió a la X32. Repositorio existente; último commit al retomar: `78da26e` (`Refactoriza la aplicación en módulos`). Trabajar en commits locales, sin push.
+
+## Plan por fases
+| Fase | Estado | Plan |
+|---|---|---|
+| 0 | hecha | Completar la separación sin cambios funcionales: OSC, red, modelos, ajustes, tema y vistas UI. |
+| 1 | pendiente | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
+| 2 | pendiente | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
+| 3 | pendiente | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
+| 4 | pendiente | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
+| 5 | pendiente | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
+| 6 | pendiente | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
+| 7 | pendiente | Activar AccessKit disponible, etiquetar controles y mejorar foco/medidores/interacción EQ. |
+| 8 | pendiente | Añadir monitor/talkback solo donde rutas y formatos estén confirmados; bloquear controles dudosos. |
+| 9 | pendiente | Leer escenas en modo solo lectura; no enviar comandos de carga/guardado/borrado. |
+| 10 | pendiente | Decodificar GR solo con bloque confirmado; RTA queda deshabilitado si no se verifica su payload. |
+| 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
+
+## Rutas OSC nuevas previstas y fuente
+Fuente de referencia: documentación no oficial del protocolo OSC X32/M32 de Patrick-Gilles Maillot, repositorio del autor https://github.com/pmaillot/X32-Behringer y su documento de protocolo enlazado desde allí. Las rutas marcadas “por verificar” no se activarán hasta comprobar ruta, tipos y semántica.
+
+- `/xinfo`: consulta de identificación y respuesta de la mesa; documentada por el protocolo. Uso previsto en fase 6.
+- `/config/mute/[1…6]`: valores enteros 0/1; documentada por el protocolo. Lectura/alternancia de mute groups en fase 1.
+- `/config/talk/enable`, `/config/talk/source`, `/config/talk/A/level`, `/config/talk/B/level`, `/config/talk/A/latch`, `/config/talk/B/latch`, `/config/talk/A/dim`, `/config/talk/B/dim`, `/config/talk/A/destmap`: aparecen en el protocolo; fase 8 requiere confirmar lectura/escritura y destino exacto por bus. `B/destmap` y mapeo de buses: por verificar; deshabilitado hasta confirmar.
+- `/config/solo/level`, `/config/solo/dim`, `/config/solo/mono`, `/config/solo/mute`: aparecen en el protocolo; fase 8 requiere confirmar tipos y semántica antes de habilitar edición.
+- `/meters/16`: bloque documentado para ganancias de gate/compresor con campos empaquetados; fase 10 requiere verificar índices y conversión para cada tira antes de mostrar GR.
+- `/meters/15` (posible bloque RTA): por verificar. No se habilitará ni suscribirá hasta confirmar contenido, codificación y escala.
+- `/-prefs/rta/source` y relacionados: prefijos/rutas extraídos de la referencia requieren confirmar ortografía y contrato OSC; no se usarán mientras estén por verificar.
+- `/showdump` y `/-show/showfile/scene/[001…100]`: por verificar formato de petición/respuesta, notas y escena activa; fase 9 no tendrá controles de escritura.
+- `/ch/NN/config/color` y equivalentes: por verificar formato/enum de los 16 colores y soporte por objeto. Fase 5 dejará el selector deshabilitado si no se confirma.
+
+## Validación de hardware pendiente
+No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión. Las consultas de estado y cualquier control que dependa de la semántica real de firmware se indicarán por fase; usuario debe verificar en la X32 Rack real `192.168.1.113` antes de usarlo en directo.
+

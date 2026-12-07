@@ -1,0 +1,170 @@
+use crate::*;
+use crate::osc::*;
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub(super) fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
+    send_packet(socket, mixer, "/xremote", None);
+    request_all_state(socket, mixer);
+    for slot in 1..=FX_ENGINES { request_fx_slot(socket, mixer, slot); }
+    send_meter_subscription(socket, mixer, "/meters/0");
+    send_meter_subscription(socket, mixer, "/meters/2");
+    let _ = events.send(Event::Status(
+        "Sincronizando controles y medidores…".into(),
+        false,
+    ));
+}
+
+pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>) {
+    let mut socket: Option<UdpSocket> = None;
+    let mut mixer: Option<SocketAddr> = None;
+    let mut last_heartbeat = Instant::now();
+    let mut last_meter_subscribe = Instant::now();
+    let mut last_full_sync = Instant::now();
+    let mut waiting_since: Option<Instant> = None;
+    let mut last_response: Option<Instant> = None;
+    let mut buffer = [0_u8; 2048];
+
+    loop {
+        match commands.recv_timeout(Duration::from_millis(35)) {
+            Ok(Command::Connect(host, port)) => {
+                let address = format!("{host}:{port}")
+                    .to_socket_addrs()
+                    .ok()
+                    .and_then(|mut items| items.find(SocketAddr::is_ipv4));
+                match (address, UdpSocket::bind("0.0.0.0:0")) {
+                    (Some(address), Ok(new_socket)) => {
+                        let _ = new_socket.set_nonblocking(true);
+                        socket = Some(new_socket);
+                        mixer = Some(address);
+                        last_heartbeat = Instant::now();
+                        last_meter_subscribe = Instant::now();
+                        last_full_sync = Instant::now();
+                        waiting_since = Some(Instant::now());
+                        last_response = None;
+                        if let Some(sock) = socket.as_ref() {
+                            request_initial_state(sock, address, &events);
+                        }
+                    }
+                    (None, _) => {
+                        socket = None;
+                        mixer = None;
+                        waiting_since = None;
+                        last_response = None;
+                        let _ = events.send(Event::Status("IP de la mesa no válida".into(), false));
+                    }
+                    (_, Err(error)) => {
+                        socket = None;
+                        mixer = None;
+                        waiting_since = None;
+                        last_response = None;
+                        let _ = events.send(Event::Status(
+                            format!("No se pudo abrir UDP: {error}"),
+                            false,
+                        ));
+                    }
+                }
+            }
+            Ok(Command::Disconnect) => {
+                socket = None;
+                mixer = None;
+                waiting_since = None;
+                last_response = None;
+                let _ = events.send(Event::Status("Desconectada".into(), false));
+            }
+            Ok(Command::RequestBusSends(bus)) => {
+                if (1..=BUSES).contains(&bus) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_bus_sends(sock, address, bus);
+                    }
+                }
+            }
+            Ok(Command::RequestEq(channel)) => {
+                if (1..=CHANNELS).contains(&channel) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_channel_eq(sock, address, channel);
+                    }
+                }
+            }
+            Ok(Command::RequestChannelProcessing(channel)) => {
+                if (1..=CHANNELS).contains(&channel) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_channel_processing(sock, address, channel);
+                    }
+                }
+            }
+            Ok(Command::RequestBusEq(bus)) => {
+                if (1..=BUSES).contains(&bus) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        request_bus_eq(sock, address, bus);
+                    }
+                }
+            }
+            Ok(Command::RequestFx(slot)) => {
+                if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                    request_fx_slot(sock, address, slot);
+                }
+            }
+            Ok(Command::SetFxType(slot, effect_type)) => {
+                if (1..=FX_ENGINES).contains(&slot) {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        send_packet(sock, address, &format!("/fx/{slot:02}/type"), Some(OscValue::Int(effect_type)));
+                        thread::sleep(Duration::from_millis(80));
+                        request_fx_slot(sock, address, slot);
+                    }
+                }
+            }
+            Ok(Command::Send(path, value)) => {
+                if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                    send_packet(sock, address, &path, Some(value));
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+
+        if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+            loop {
+                match sock.recv_from(&mut buffer) {
+                    Ok((length, _source)) => {
+                        if let Some((path, value)) = decode_osc(&buffer[..length]) {
+                            waiting_since = None;
+                            last_response = Some(Instant::now());
+                            let _ = events.send(Event::Message(path, value));
+                            let _ =
+                                events.send(Event::Status(format!("Conectada · {address}"), true));
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => break,
+                }
+            }
+            if last_heartbeat.elapsed() >= Duration::from_secs(8) {
+                send_packet(sock, address, "/xremote", None);
+                last_heartbeat = Instant::now();
+            }
+            if last_meter_subscribe.elapsed() >= Duration::from_secs(8) {
+                send_meter_subscription(sock, address, "/meters/0");
+                send_meter_subscription(sock, address, "/meters/2");
+                last_meter_subscribe = Instant::now();
+            }
+            if last_full_sync.elapsed() >= Duration::from_secs(30) {
+                request_all_state(sock, address);
+                last_full_sync = Instant::now();
+            }
+            if waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(4)) {
+                waiting_since = None;
+                let _ = events.send(Event::Status(
+                    "Sin respuesta OSC · revisa red/IP".into(),
+                    false,
+                ));
+            }
+            if last_response.is_some_and(|time| time.elapsed() >= Duration::from_secs(20)) {
+                last_response = None;
+                let _ = events.send(Event::Status("Se perdió la respuesta OSC".into(), false));
+            }
+        }
+    }
+}

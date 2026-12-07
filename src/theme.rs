@@ -59,3 +59,28 @@ pub(super) fn set_theme(dark: bool) {
 pub(super) fn set_text_scale(scale: f32) {
     TEXT_SCALE.with(|current| current.set(scale));
 }
+
+pub(super) fn x32_color_name(color: i32) -> &'static str {
+    match color.rem_euclid(16) % 8 {
+        0 => "Sin color", 1 => "Rojo", 2 => "Verde", 3 => "Amarillo",
+        4 => "Azul", 5 => "Magenta", 6 => "Cian", _ => "Blanco",
+    }
+}
+
+pub(super) fn x32_color_rgb(color: i32) -> Color32 {
+    match color.rem_euclid(16) % 8 {
+        0 => Color32::from_rgb(115, 126, 137), 1 => Color32::from_rgb(210, 54, 54),
+        2 => Color32::from_rgb(37, 143, 82), 3 => Color32::from_rgb(190, 143, 0),
+        4 => Color32::from_rgb(27, 105, 190), 5 => Color32::from_rgb(172, 49, 142),
+        6 => Color32::from_rgb(0, 139, 154), _ => Color32::from_rgb(132, 143, 153),
+    }
+}
+
+pub(super) fn x32_color_tint(color: i32) -> Color32 {
+    if color.rem_euclid(16) % 8 == 0 { return theme().surface; }
+    let foreground = x32_color_rgb(color);
+    let background = theme().surface;
+    let blend = |component: u8, base: u8| ((component as u16 * 12 + base as u16 * 88) / 100) as u8;
+    Color32::from_rgb(blend(foreground.r(), background.r()), blend(foreground.g(), background.g()), blend(foreground.b(), background.b()))
+}
+
