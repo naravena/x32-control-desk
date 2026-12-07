@@ -9,7 +9,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 0 | hecha | Completar la separación sin cambios funcionales: OSC, red, modelos, ajustes, tema y vistas UI. |
 | 1 | hecha | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
 | 2 | hecha | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
-| 3 | pendiente | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
+| 3 | hecha | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
 | 4 | pendiente | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
 | 5 | pendiente | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
 | 6 | pendiente | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
@@ -50,4 +50,13 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - Escala de texto persistente 0,85×–1,5×, con tamaño mínimo de 12 px. Contraste corregido en los roles de texto/selección y desvanecimiento de texto deshabilitado eliminado para mantener legibilidad.
 - Reducir animaciones se persiste en settings.ini y ajusta nimation_time a cero. La preferencia es manual; no se consulta la configuración de accesibilidad de Windows.
 - No requiere prueba de mesa. Verificar visualmente ambas apariencias y el contraste de estados deshabilitados en Windows.
+
+
+
+### Fase 3 completada
+- Atajos solo cuando egui no detecta foco de entrada de teclado; flechas seleccionan canal/mueven fader, M mute, S solo, 1–9 capa y Esc cierra el panel abierto. Se añadió borde de selección y ayuda visible.
+- Barra global SOLO ACTIVO cuenta solos y ofrece quitarlos mediante acción explícita del usuario.
+- Medidores visuales de al menos 10 px, escala −60/−40/−20/−10/−6/0 dB, suavizado exponencial con delta temporal, pico retenido 1,5 s y caída posterior. El clip queda retenido hasta pulsar CLIP; con animaciones reducidas queda fijo.
+- Repintado periódico limitado a 30 FPS al conectar y 4 FPS desconectado para procesar eventos/estado. No se añadieron rutas OSC ni se cambió la decodificación existente.
+- Compila en release, sin warnings. No probado en mesa real: escala/unidades de los bloques existentes, umbral de clip, lectura visual y estado de solo externo.
 

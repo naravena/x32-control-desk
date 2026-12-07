@@ -13,6 +13,22 @@ mod fx_rack;
 mod output;
 mod processing;
 use eq_graph::{EqGraphEdit, draw_eq_graph};
+fn update_meter(strip: &mut Strip, raw: f32) {
+    let now = Instant::now();
+    let raw = raw.max(0.0);
+    let dt = now.duration_since(strip.meter_updated_at).as_secs_f32().clamp(0.0, 1.0);
+    let tau = if raw > strip.meter { 0.020 } else { 0.300 };
+    let alpha = 1.0 - (-dt / tau).exp();
+    strip.meter += (raw - strip.meter) * alpha;
+    if raw >= strip.meter_peak {
+        strip.meter_peak = raw;
+        strip.meter_peak_until = now + Duration::from_millis(1500);
+    } else if now >= strip.meter_peak_until {
+        strip.meter_peak += (raw - strip.meter_peak) * (1.0 - (-dt / 0.300).exp());
+    }
+    if raw >= 1.0 { strip.clip = true; }
+    strip.meter_updated_at = now;
+}
 fn fader_db(value: f32) -> Option<f32> {
     if value <= 0.0 {
         None
@@ -104,6 +120,7 @@ pub(super) struct X32App {
     eq_open: Option<usize>,
     bus_eq_open: Option<usize>,
     selected_processing_channel: usize,
+    selected_strip: usize,
     preamp_open: Option<usize>,
     gate_open: Option<usize>,
     dynamics_open: Option<usize>,
@@ -163,6 +180,7 @@ impl X32App {
             eq_open: None,
             bus_eq_open: None,
             selected_processing_channel: 0,
+            selected_strip: 0,
             preamp_open: None,
             gate_open: None,
             dynamics_open: None,
@@ -206,7 +224,7 @@ impl X32App {
                             _ => None,
                         };
                         if let Some(level) = meter_index.and_then(|index| values.get(index)) {
-                            strip.meter = level.max(0.0);
+                            update_meter(strip, *level);
                             strip.meter_seen = true;
                         }
                     }
@@ -221,16 +239,16 @@ impl X32App {
                         };
                         if let Some(index) = meter_index {
                             if let Some(level) = values.get(index) {
-                                strip.meter = level.max(0.0);
+                                update_meter(strip, *level);
                                 strip.meter_seen = true;
                             }
                         } else if strip.kind == StripKind::MainStereo {
                             if let (Some(left), Some(right)) = (values.get(22), values.get(23)) {
-                                strip.meter = left.max(*right).max(0.0);
+                                update_meter(strip, left.max(*right));
                                 strip.meter_seen = true;
                             }
                         } else if let Some(level) = values.get(24) {
-                            strip.meter = level.max(0.0);
+                            update_meter(strip, *level);
                             strip.meter_seen = true;
                         }
                     }
@@ -283,6 +301,62 @@ impl X32App {
         }
     }
 
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() { return; }
+        let input = ctx.input(|input| {
+            let key = [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowDown,
+                egui::Key::M, egui::Key::S, egui::Key::Num1, egui::Key::Num2, egui::Key::Num3,
+                egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8,
+                egui::Key::Num9, egui::Key::Escape].into_iter().find(|key| input.key_pressed(*key));
+            (key, input.modifiers.shift)
+        });
+        let Some(key) = input.0 else { return };
+        let range = if self.layer == Layer::Buses && self.sends_on_fader { 0..CHANNELS } else { self.layer.range() };
+        match key {
+            egui::Key::Num1 => self.layer = Layer::Inputs,
+            egui::Key::Num2 => self.layer = Layer::AuxIn,
+            egui::Key::Num3 => self.layer = Layer::FxReturns,
+            egui::Key::Num4 => self.layer = Layer::FxRack,
+            egui::Key::Num5 => self.layer = Layer::Buses,
+            egui::Key::Num6 => self.layer = Layer::Dca,
+            egui::Key::Num7 => self.layer = Layer::MainMatrix,
+            egui::Key::Num8 => self.layer = Layer::Ultranet,
+            egui::Key::Num9 => self.layer = Layer::XlrOut,
+            egui::Key::Escape => {
+                if self.rename_target.is_some() { self.rename_target = None; }
+                else if self.eq_open.take().is_some() || self.bus_eq_open.take().is_some() { }
+                else if self.preamp_open.take().is_some() || self.gate_open.take().is_some() || self.dynamics_open.take().is_some() { }
+                else { self.settings_open = false; }
+            }
+            egui::Key::ArrowLeft | egui::Key::ArrowRight if !range.is_empty() => {
+                let current = if range.contains(&self.selected_strip) { self.selected_strip } else { range.start };
+                self.selected_strip = if key == egui::Key::ArrowLeft {
+                    current.saturating_sub(1).max(range.start)
+                } else { (current + 1).min(range.end - 1) };
+                if self.selected_strip < CHANNELS { self.selected_processing_channel = self.selected_strip; }
+            }
+            egui::Key::ArrowUp | egui::Key::ArrowDown if self.online && range.contains(&self.selected_strip) => {
+                let step = if input.1 { 0.002 } else { 0.01 };
+                let delta = if key == egui::Key::ArrowUp { step } else { -step };
+                let strip = &mut self.strips[self.selected_strip];
+                strip.fader = (strip.fader + delta).clamp(0.0, 1.0);
+                let _ = self.commands.send(Command::Send(strip.fader_path(), OscValue::Float(strip.fader)));
+            }
+            egui::Key::M if self.online && range.contains(&self.selected_strip) => {
+                let strip = &mut self.strips[self.selected_strip];
+                strip.on = !strip.on;
+                let _ = self.commands.send(Command::Send(strip.on_path(), OscValue::Int(i32::from(strip.on))));
+            }
+            egui::Key::S if self.online && range.contains(&self.selected_strip) => {
+                let strip = &mut self.strips[self.selected_strip];
+                if let Some(path) = strip.solo_path() {
+                    strip.solo = !strip.solo;
+                    let _ = self.commands.send(Command::Send(path, OscValue::Int(i32::from(strip.solo))));
+                }
+            }
+            _ => {}
+        }
+    }
     fn connect(&mut self) {
         let host = self.host.trim().to_string();
         let port = self.port.trim().parse::<u16>().unwrap_or(DEFAULT_PORT);
@@ -361,10 +435,11 @@ impl X32App {
 impl eframe::App for X32App {
     fn ui(&mut self, root_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.process_events();
+        self.handle_shortcuts(&root_ui.ctx().clone());
         theme::set_theme(self.settings.dark_theme);
         theme::set_text_scale(self.settings.text_scale);
         let ctx = root_ui.ctx().clone();
-        ctx.request_repaint_after(Duration::from_millis(40));
+        ctx.request_repaint_after(Duration::from_millis(if self.online { 33 } else { 250 }));
         ctx.set_zoom_factor(self.settings.ui_scale);
 
         let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
@@ -625,6 +700,21 @@ impl eframe::App for X32App {
             ui.add_space(12.0);
             }
 
+            let solo_count = self.strips.iter().filter(|strip| strip.solo).count();
+            if solo_count > 0 {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("SOLO ACTIVO · {solo_count}")).strong().color(theme().warning));
+                    if ui.add_enabled(self.online, egui::Button::new("Quitar todos los solos")).clicked() {
+                        for strip in &mut self.strips {
+                            if strip.solo {
+                                if let Some(path) = strip.solo_path() { let _ = self.commands.send(Command::Send(path, OscValue::Int(0))); }
+                                strip.solo = false;
+                            }
+                        }
+                    }
+                });
+            }
+            ui.label(RichText::new("Atajos: ←/→ canal · ↑/↓ fader · M mute · S solo · 1–9 capa · Esc cerrar").size(text_size(12.0)).color(theme().text_secondary));
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Grupos de mute").strong().color(theme().accent_text));
                 for group in 1..=6 {
@@ -745,6 +835,11 @@ impl eframe::App for X32App {
         self.rename_window(&ctx);
     }
 }
+
+
+
+
+
 
 
 

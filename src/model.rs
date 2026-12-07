@@ -1,4 +1,5 @@
 use crate::osc::{linear_to_raw, logarithmic_to_raw};
+use std::time::Instant;
 pub(crate) const CHANNELS: usize = 32;
 pub(crate) const AUX_INPUTS: usize = 8;
 pub(crate) const FX_RETURNS: usize = 8;
@@ -347,6 +348,10 @@ pub(crate) struct Strip {
     pub(crate) solo: bool,
     pub(crate) seen: bool,
     pub(crate) meter: f32,
+    pub(crate) meter_peak: f32,
+    pub(crate) meter_peak_until: Instant,
+    pub(crate) meter_updated_at: Instant,
+    pub(crate) clip: bool,
     pub(crate) meter_seen: bool,
     pub(crate) send_target: Option<usize>,
 }
@@ -373,6 +378,10 @@ impl Strip {
             solo: false,
             seen: false,
             meter: 0.0,
+            meter_peak: 0.0,
+            meter_peak_until: Instant::now(),
+            meter_updated_at: Instant::now(),
+            clip: false,
             meter_seen: false,
             send_target: None,
         }
@@ -678,6 +687,9 @@ pub(crate) fn all_strips() -> Vec<Strip> {
     strips.push(Strip::new(StripKind::MainMono, 1));
     strips
 }
+
+
+
 
 
 

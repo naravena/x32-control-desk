@@ -60,7 +60,8 @@ impl X32App {
         let mut open_eq = false;
         let mut open_bus_eq = false;
         let mut request_rename = false;
-        let card = glass_frame(14, x32_color_tint(channel_color));
+        let mut card = glass_frame(14, x32_color_tint(channel_color));
+        if self.selected_strip == index && !send_mode { card = card.stroke(Stroke::new(2.0, theme().selection)); }
         let command_sender = self.commands.clone();
         card.show(ui, |ui| {
             ui.set_min_width(strip_width);
@@ -78,6 +79,11 @@ impl X32App {
                     } else {
                         theme().neutral
                     };
+                    if channel.clip {
+                        let flashing = !self.settings.reduce_animations && ((ui.ctx().input(|input| input.time) * 2.0) as i64 % 2 == 0);
+                        if flashing { ui.ctx().request_repaint_after(Duration::from_millis(500)); }
+                        if ui.add(egui::Button::new(RichText::new("CLIP").size(text_size(12.0)).strong().color(if flashing { theme().on_accent } else { theme().danger })).fill(if flashing { theme().danger } else { theme().surface_alt })).on_hover_text("Se detectó saturación. Pulsa para reconocer y borrar el indicador.").clicked() { channel.clip = false; }
+                    }
                     ui.add_space(if compact { 0.0 } else { 16.0 });
                     ui.painter().circle_filled(
                         ui.cursor().left_top() + Vec2::new(0.0, 6.0),
@@ -199,13 +205,20 @@ impl X32App {
                 let mut fader_finished = false;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = if compact { 4.0 } else { 8.0 };
-                    let meter_width = if compact { 6.0 } else { 8.0 };
-                    let (meter_rect, _) = ui.allocate_exact_size(
-                        Vec2::new(meter_width, meter_height),
+                    let meter_width = 10.0;
+                    let meter_slot_width = if compact { 34.0 } else { 42.0 };
+                    let (meter_slot_rect, _) = ui.allocate_exact_size(
+                        Vec2::new(meter_slot_width, meter_height),
                         egui::Sense::hover(),
                     );
+                    let meter_rect = egui::Rect::from_min_size(meter_slot_rect.min, Vec2::new(meter_width, meter_height));
                     let painter = ui.painter();
                     painter.rect_filled(meter_rect, 2.0, theme().meter_track);
+                    for db_mark in [-60.0_f32, -40.0, -20.0, -10.0, -6.0, 0.0] {
+                        let y = meter_rect.bottom() - meter_height * ((db_mark + 60.0) / 60.0);
+                        painter.line_segment([egui::pos2(meter_rect.left(), y), egui::pos2(meter_rect.right(), y)], Stroke::new(1.0, theme().outline));
+                        painter.text(egui::pos2(meter_rect.right() + 3.0, y), egui::Align2::LEFT_CENTER, format!("{db_mark:.0}"), egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+                    }
                     let fraction = meter_fraction(channel.meter);
                     if fraction > 0.0 {
                         let fill_height = meter_rect.height() * fraction;
@@ -214,15 +227,11 @@ impl X32App {
                             meter_rect.right_bottom(),
                         );
                         let db = meter_db(channel.meter).unwrap_or(-60.0);
-                        let color = if db >= 0.0 {
-                            theme().danger
-                        } else if db >= -6.0 {
-                            theme().meter_caution
-                        } else {
-                            theme().success
-                        };
+                        let color = if db >= 0.0 { theme().danger } else if db >= -6.0 { theme().meter_caution } else { theme().success };
                         painter.rect_filled(fill_rect, 2.0, color);
                     }
+                    let peak_y = meter_rect.bottom() - meter_height * meter_fraction(channel.meter_peak);
+                    painter.line_segment([egui::pos2(meter_rect.left(), peak_y), egui::pos2(meter_rect.right(), peak_y)], Stroke::new(2.0, theme().warning));
                     let (fader_rect, _) = ui.allocate_exact_size(
                         Vec2::new(fader_width, meter_height),
                         egui::Sense::hover(),
@@ -418,6 +427,8 @@ impl X32App {
         }
     }
 }
+
+
 
 
 
