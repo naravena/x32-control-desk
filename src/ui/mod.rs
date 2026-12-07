@@ -166,7 +166,7 @@ impl X32App {
             selected_channel_preset: 0,
             new_channel_preset_name: String::new(),
             routes: all_routes(),
-            host: DEFAULT_HOST.into(),
+            host: load_last_host().unwrap_or_else(|| DEFAULT_HOST.into()),
             port: DEFAULT_PORT.to_string(),
             status: "Desconectada".into(),
             online: false,
@@ -359,6 +359,7 @@ impl X32App {
     }
     fn connect(&mut self) {
         let host = self.host.trim().to_string();
+        save_last_host(&host);
         let port = self.port.trim().parse::<u16>().unwrap_or(DEFAULT_PORT);
         let _ = self.commands.send(Command::Connect(host, port));
         self.online = false;
@@ -584,16 +585,17 @@ impl eframe::App for X32App {
                         if ui.add_sized([128.0, 44.0], egui::Button::new(RichText::new("Apariencia").size(text_size(14.0)).strong().color(theme().on_accent)).fill(theme().accent).corner_radius(8)).clicked() {
                             self.settings_open = !self.settings_open;
                         }
-                        ui.label(
-                            RichText::new("X32 RACK · FW 4.x")
-                                .size(text_size(13.0))
-                                .color(theme().text_secondary),
-                        );
                     });
                 });
             });
 
         egui::CentralPanel::default().frame(Frame::new().fill(theme().canvas).inner_margin(egui::Margin::symmetric(16, 16))).show(root_ui, |ui| {
+            if !self.online {
+                Frame::new().fill(theme().surface_alt).stroke(Stroke::new(1.0, theme().warning)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.label(RichText::new("Sin conexión: los cambios no se envían a la mesa").strong().color(theme().text_main));
+                });
+                ui.add_space(6.0);
+            }
             let canvas = ui.max_rect();
             let painter = ui.painter();
             painter.circle_filled(
@@ -838,6 +840,8 @@ impl eframe::App for X32App {
         self.rename_window(&ctx);
     }
 }
+
+
 
 
 

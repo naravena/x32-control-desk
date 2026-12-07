@@ -12,7 +12,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 3 | hecha | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
 | 4 | bloqueada | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
 | 5 | bloqueada | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
-| 6 | pendiente | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
+| 6 | bloqueada | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
 | 7 | pendiente | Activar AccessKit disponible, etiquetar controles y mejorar foco/medidores/interacción EQ. |
 | 8 | pendiente | Añadir monitor/talkback solo donde rutas y formatos estén confirmados; bloquear controles dudosos. |
 | 9 | pendiente | Leer escenas en modo solo lectura; no enviar comandos de carga/guardado/borrado. |
@@ -73,4 +73,12 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - Color deshabilitado y lectura OSC separada eliminada. La referencia de Patrick-Gilles muestra nombre/icono/color dentro de /ch/01/config (cadena de configuración con el color codificado como texto, ejemplo YE), pero no confirma /ch/NN/config/color ni un entero; se conserva esa ruta únicamente como función marcada POR VERIFICAR, sin uso.
 - Presets de canal no incluyen aún nombre/color, porque el formato de color no está verificado.
 - Fuente consultada: https://sites.google.com/site/patrickmaillot/x32 (apartado de estructura OSC y ejemplos). No probado con X32 real. Debe verificarse en mesa la confirmación de nombre por Enter y el comportamiento de doble clic.
+
+
+
+### Fase 6 bloqueada parcialmente
+- Última IP guardada/cargada desde settings.ini; los cambios de mezcla siguen deshabilitados cuando online=false; se añadió banner de desconexión y se quitó el modelo/firmware fijo no verificable.
+- Reconexión: tras 5 s sin respuesta se marca Sin respuesta y consulta /xinfo cada 3 s. Al volver una respuesta OSC, se vuelve a pedir el estado y medidores. /xinfo es de solo lectura y está documentada en el protocolo; no se ha probado su respuesta con la Rack real.
+- Búsqueda por broadcast y nombre/modelo/firmware quedaron bloqueados: el documento consultado no establece en esta implementación el formato exacto de respuesta para extraer esos campos ni se detecta la dirección broadcast de cada adaptador. No se inventará un parser. No hay un control Buscar mesas en la UI.
+- Probar en la mesa real: apagar/desconectar red, confirmar banner y bloqueo de controles; reconectar y observar repoblación; revisar que la IP persiste al reiniciar.
 

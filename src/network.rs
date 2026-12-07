@@ -25,6 +25,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
     let mut last_full_sync = Instant::now();
     let mut waiting_since: Option<Instant> = None;
     let mut last_response: Option<Instant> = None;
+    let mut reconnecting = false;
+    let mut last_reconnect_attempt: Option<Instant> = None;
     let mut buffer = [0_u8; 2048];
 
     loop {
@@ -44,6 +46,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         last_full_sync = Instant::now();
                         waiting_since = Some(Instant::now());
                         last_response = None;
+                        reconnecting = false;
+                        last_reconnect_attempt = None;
                         if let Some(sock) = socket.as_ref() {
                             request_initial_state(sock, address, &events);
                         }
@@ -53,6 +57,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         mixer = None;
                         waiting_since = None;
                         last_response = None;
+                        reconnecting = false;
+                        last_reconnect_attempt = None;
                         let _ = events.send(Event::Status("IP de la mesa no válida".into(), false));
                     }
                     (_, Err(error)) => {
@@ -60,6 +66,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         mixer = None;
                         waiting_since = None;
                         last_response = None;
+                        reconnecting = false;
+                        last_reconnect_attempt = None;
                         let _ = events.send(Event::Status(
                             format!("No se pudo abrir UDP: {error}"),
                             false,
@@ -72,6 +80,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                 mixer = None;
                 waiting_since = None;
                 last_response = None;
+                reconnecting = false;
+                last_reconnect_attempt = None;
                 let _ = events.send(Event::Status("Desconectada".into(), false));
             }
             Ok(Command::RequestBusSends(bus)) => {
@@ -132,6 +142,12 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         if let Some((path, value)) = decode_osc(&buffer[..length]) {
                             waiting_since = None;
                             last_response = Some(Instant::now());
+                            if reconnecting {
+                                request_initial_state(sock, address, &events);
+                                reconnecting = false;
+                                last_full_sync = Instant::now();
+                                last_meter_subscribe = Instant::now();
+                            }
                             let _ = events.send(Event::Message(path, value));
                             let _ =
                                 events.send(Event::Status(format!("Conectada · {address}"), true));
@@ -154,17 +170,21 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                 request_all_state(sock, address);
                 last_full_sync = Instant::now();
             }
-            if waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(4)) {
+            let timed_out = waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(5))
+                || last_response.is_some_and(|time| time.elapsed() >= Duration::from_secs(5));
+            if timed_out && !reconnecting {
+                reconnecting = true;
                 waiting_since = None;
-                let _ = events.send(Event::Status(
-                    "Sin respuesta OSC · revisa red/IP".into(),
-                    false,
-                ));
-            }
-            if last_response.is_some_and(|time| time.elapsed() >= Duration::from_secs(20)) {
-                last_response = None;
-                let _ = events.send(Event::Status("Se perdió la respuesta OSC".into(), false));
+                last_reconnect_attempt = Some(Instant::now());
+                let _ = events.send(Event::Status("Sin respuesta · intentando reconectar".into(), false));
+                // /xinfo solo consulta identificación; no escribe parámetros de mezcla.
+                send_packet(sock, address, "/xinfo", None);
+            } else if reconnecting && last_reconnect_attempt.is_some_and(|time| time.elapsed() >= Duration::from_secs(3)) {
+                send_packet(sock, address, "/xinfo", None);
+                last_reconnect_attempt = Some(Instant::now());
             }
         }
     }
 }
+
+

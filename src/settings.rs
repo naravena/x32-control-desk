@@ -81,8 +81,26 @@ pub(super) fn save_ui_settings(settings: UiSettings) {
         "ui_scale={:.2}\ntext_scale={:.2}\ndark_theme={}\nchannel_width={:.0}\nfader_width={:.0}\nfader_knob_diameter={:.0}\nfader_height={:.0}\nbutton_height={:.0}\nreduce_animations={}\n",
         settings.ui_scale, settings.text_scale, u8::from(settings.dark_theme), settings.channel_width, settings.fader_width, settings.fader_knob_diameter, settings.fader_height, settings.button_height, u8::from(settings.reduce_animations),
     );
+    let last_host = std::fs::read_to_string(&path).ok().and_then(|saved| saved.lines().find(|line| line.starts_with("last_host=")).map(str::to_owned));
+    let contents = if let Some(host) = last_host { format!("{contents}{host}\n") } else { contents };
     let _ = std::fs::write(path, contents);
 }
 
 
+
+
+pub(super) fn load_last_host() -> Option<String> {
+    let contents = std::fs::read_to_string(settings_path()?).ok()?;
+    contents.lines().find_map(|line| line.strip_prefix("last_host=").map(str::trim).filter(|host| !host.is_empty()).map(str::to_owned))
+}
+
+pub(super) fn save_last_host(host: &str) {
+    let Some(path) = settings_path() else { return };
+    let Some(parent) = path.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() { return; }
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = old.lines().filter(|line| !line.starts_with("last_host=")).map(str::to_owned).collect();
+    lines.push(format!("last_host={host}"));
+    let _ = std::fs::write(path, lines.join("\n") + "\n");
+}
 
