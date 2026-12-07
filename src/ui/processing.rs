@@ -90,9 +90,13 @@ impl X32App {
             return;
         };
         let title = format!("EQ de bus · {}", bus_strip.short_label());
+        let bus_color = bus_strip.color;
         let bus_number = index + 1;
         let connected = self.online;
         let commands = self.commands.clone();
+        let external_bands: [bool; 6] = std::array::from_fn(|band| {
+            ["f", "g", "q"].iter().any(|field| self.external_change_recent(&format!("/bus/{bus_number:02}/eq/{}/{field}", band + 1)))
+        });
         let mut selected_band = self.selected_bus_eq_band.min(5);
         let mut keep_open = true;
         let state = &mut self.bus_eq[index];
@@ -116,7 +120,7 @@ impl X32App {
                 }
                 ui.separator();
                 ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(text_size(13.0)).strong().color(theme().accent_text));
-                let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on);
+                let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on, bus_color, &external_bands);
                 if let Some(selected) = selected { selected_band = selected; }
                 match edit {
                     Some(EqGraphEdit::Band { index, frequency, gain }) => {
@@ -225,19 +229,8 @@ impl X32App {
             let old_pan = pan;
             let pan_response = ui.add(egui::Slider::new(&mut pan, -100.0..=100.0).step_by(2.0).text("Panorama").custom_formatter(|value, _| if value.abs() < 1.0 { "Centro".into() } else if value < 0.0 { format!("L {:.0}%", value.abs()) } else { format!("R {:.0}%", value) }));
             if pan_response.double_clicked() { pan = 0.0; }
-            if pan_response.hovered() {
-                let (wheel_y, modifiers) = ui.input(|input| {
-                    let wheel_y = input.raw.events.iter().filter_map(|event| {
-                        if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
-                    }).sum::<f32>();
-                    (wheel_y, input.modifiers)
-                });
-                if wheel_y.abs() > f32::EPSILON {
-                    let step = if modifiers.ctrl { 10.0 } else if modifiers.shift { 0.5 } else { 2.0 };
-                    pan = (pan - wheel_y.signum() * step).clamp(-100.0, 100.0);
-                }
-            }
-            if (pan - old_pan).abs() > 0.01 {
+            let pan_wheel_changed = wheel_adjust_numeric(ui, &pan_response, &mut pan, -100.0, 100.0, 2.0, false);
+            if pan_wheel_changed || (pan - old_pan).abs() > 0.01 {
                 process.pan = linear_to_raw(pan, -100.0, 100.0);
                 if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/mix/pan"), OscValue::Float(process.pan))); }
             }
@@ -389,6 +382,9 @@ impl X32App {
         let channel_color_path = channel.color_path();
         let connected = self.online;
         let commands = self.commands.clone();
+        let external_bands: [bool; 4] = std::array::from_fn(|band| {
+            ["f", "g", "q"].iter().any(|field| self.external_change_recent(&format!("/ch/{channel_number:02}/eq/{}/{field}", band + 1)))
+        });
         let presets = self.eq_presets.clone();
         let channel_presets = self.channel_presets.clone();
         let mut selected_preset = self.selected_eq_preset.min(presets.len().saturating_sub(1));
@@ -463,7 +459,9 @@ impl X32App {
                         let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpon"), OscValue::Int(i32::from(eq.hpf_on))));
                     }
                     let mut hpf_hz = eq_frequency_from_raw(eq.hpf, 20.0, 400.0);
-                    if ui.add_enabled(eq.hpf_on, egui::Slider::new(&mut hpf_hz, 20.0..=400.0).logarithmic(true).suffix(" Hz").text("Corte")).changed() {
+                    let hpf_response = ui.add_enabled(eq.hpf_on, egui::Slider::new(&mut hpf_hz, 20.0..=400.0).logarithmic(true).suffix(" Hz").text("Corte"));
+                    let hpf_wheel_changed = wheel_adjust_numeric(ui, &hpf_response, &mut hpf_hz, 20.0, 400.0, 1.0, true);
+                    if hpf_response.changed() || hpf_wheel_changed {
                         eq.hpf = eq_frequency_to_raw(hpf_hz, 20.0, 400.0);
                         if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/hpf"), OscValue::Float(eq.hpf))); }
                     }
@@ -471,7 +469,7 @@ impl X32App {
 
                 ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(text_size(13.0)).strong().color(theme().accent_text));
                 let hpf_frequency = eq.hpf_on.then(|| eq_frequency_from_raw(eq.hpf, 20.0, 400.0));
-                let (graph_edit, selected) = draw_eq_graph(ui, &eq.bands, hpf_frequency, selected_band, eq.eq_on);
+                let (graph_edit, selected) = draw_eq_graph(ui, &eq.bands, hpf_frequency, selected_band, eq.eq_on, channel_color, &external_bands);
                 if let Some(selected) = selected { selected_band = selected; }
                 match graph_edit {
                     Some(EqGraphEdit::Band { index, frequency, gain }) => {
@@ -536,12 +534,16 @@ impl X32App {
                     ui.add_enabled_ui(band.on, |ui| {
                         ui.columns(2, |columns| {
                             let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
-                            if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                            let response = columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia"));
+                            let wheel_changed = wheel_adjust_numeric(&columns[0], &response, &mut frequency, 20.0, 20_000.0, 1.0, true);
+                            if response.changed() || wheel_changed {
                                 band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
                                 if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency))); }
                             }
                             let mut gain = eq_gain_from_raw(band.gain);
-                            if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                            let response = columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia"));
+                            let wheel_changed = wheel_adjust_numeric(&columns[1], &response, &mut gain, -15.0, 15.0, 0.25, false);
+                            if response.changed() || wheel_changed {
                                 band.gain = eq_gain_to_raw(gain);
                                 if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain))); }
                             }

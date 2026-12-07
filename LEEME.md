@@ -69,7 +69,7 @@ Los atajos de mezcla solo actuan cuando no hay un campo de texto con foco:
 
 En **Apariencia** puedes cambiar tema claro/oscuro, escala de interfaz, tamano de texto (0,85x-1,5x), reducir animaciones, ancho de pista, ancho/alto del fader, alto de botones y diametro del pomo. Los ajustes se guardan localmente.
 
-Sobre el mezclador, la rueda cambia el nivel del fader; Shift aplica paso fino y Ctrl paso grande. Doble clic restablece fader a 0 dB y panorama al centro. En el grafico EQ, la rueda sobre un punto ajusta Q y el doble clic devuelve su ganancia a 0 dB. Estos gestos envian el cambio a la mesa solo cuando se usan directamente.
+Sobre el mezclador, la rueda cambia el nivel del fader; Shift aplica paso fino y Ctrl paso grande. Doble clic restablece fader a 0 dB y panorama al centro. En EQ, la rueda ajusta frecuencia, ganancia, HPF o Q según el control; sobre un punto del gráfico cambia Q. Shift afina y Ctrl amplía el paso. Doble clic en el gráfico devuelve la ganancia de la banda a 0 dB. Estos gestos envían el cambio a la mesa solo cuando se usan directamente. Faders, mute, solo y bandas EQ muestran un breve resalte azul cuando reciben un cambio originado en la mesa; la clasificación necesita comprobarse con X32 Rack real.
 
 ## Seguridad y verificacion
 

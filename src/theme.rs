@@ -121,6 +121,44 @@ pub(super) fn set_text_scale(scale: f32) { TEXT_SCALE.with(|current| current.set
 
 pub(super) fn x32_color_rgb(color: i32) -> Color32 { theme().channel_palette[color.rem_euclid(8) as usize] }
 
+fn luminance(color: Color32) -> f32 {
+    let linear = |value: u8| {
+        let channel = value as f32 / 255.0;
+        if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+}
+
+fn contrast_ratio(left: Color32, right: Color32) -> f32 {
+    let (lighter, darker) = if luminance(left) >= luminance(right) { (luminance(left), luminance(right)) } else { (luminance(right), luminance(left)) };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+pub(super) fn x32_color_text(color: i32, background: Color32) -> Color32 {
+    if color.rem_euclid(8) == 0 { return theme().text_main; }
+    let base = x32_color_rgb(color);
+    let mut candidates = Vec::new();
+    for (target, direction) in [(Color32::BLACK, 0_u8), (Color32::WHITE, 1_u8)] {
+        for step in 1..=20 {
+            let amount = step as f32 / 20.0;
+            let candidate = Color32::from_rgb(
+                (base.r() as f32 + (target.r() as f32 - base.r() as f32) * amount).round() as u8,
+                (base.g() as f32 + (target.g() as f32 - base.g() as f32) * amount).round() as u8,
+                (base.b() as f32 + (target.b() as f32 - base.b() as f32) * amount).round() as u8,
+            );
+            if contrast_ratio(candidate, background) >= 4.5 {
+                candidates.push((step, direction, candidate));
+                break;
+            }
+        }
+    }
+    candidates.into_iter().min_by_key(|(step, _, _)| *step).map(|(_, _, color)| color).unwrap_or(theme().text_main)
+}
+
+pub(super) fn text_on_color(background: Color32) -> Color32 {
+    if contrast_ratio(Color32::WHITE, background) >= contrast_ratio(Color32::BLACK, background) { Color32::WHITE } else { Color32::BLACK }
+}
+
 pub(super) fn x32_color_tint(color: i32) -> Color32 {
     if color.rem_euclid(8) == 0 && color.rem_euclid(16) < 8 { return theme().surface; }
     let foreground = x32_color_rgb(color);

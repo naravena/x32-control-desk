@@ -43,4 +43,6 @@ La fase 0 separa la aplicacion en modulos. Las fases 1-6 y 10 están implementad
 
 La compilacion release termina correctamente. No se ha conectado ni probado esta version en una X32 Rack real: las funciones marcadas «sin verificar en mesa real» requieren una comprobacion antes de usarlas en directo.
 
+Fase 11 parcial: roles de color semánticos, contraste adaptado para nombres y puntos EQ con color de canal, transiciones de estado, cambios externos resaltados durante unos 400 ms y gestos de rueda para fader, panorama y controles principales del EQ. El reconocimiento de cambios externos correlaciona eco OSC por ruta/valor en una ventana de 750 ms; requiere validación con la mesa y puede clasificar mal respuestas cuantizadas o tardías. La rueda con Shift/Ctrl aún no está generalizada a todos los controles numéricos.
+
 En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El selector de color usa las rutas y valores documentados en la referencia OSC; falta probarlo con una X32 Rack real. La vista Monitor expone nivel, Dim, Mono y Mute, y Talkback A/B expone nivel, atenuación y latch. La activación y los destinos por bus continúan deshabilitados hasta verificar el contrato OSC en la mesa.

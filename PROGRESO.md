@@ -19,7 +19,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 8 | Parcial | Monitor y parámetros de configuración Talkback confirmados; activación momentánea y destinos por bus siguen bloqueados. |
 | 9 | Parcial | Listar y navegar escenas con `/showdump`; la escena activa no se puede afirmar porque la mesa solo documenta el índice resaltado. |
 | 10 | Hecha | Barras GR de canales/buses/Main y RTA de 100 bandas con decodificación documentada; falta validar en mesa real. |
-| 11 | Parcial | Roles semánticos, superficies oscuras, barra fija y gestos; falta resalte de cambios externos. |
+| 11 | Parcial | Roles semánticos, contraste de colores de canal, transiciones, barra fija, resalte externo y rueda en controles principales; falta extender la rueda a todos los controles numéricos. |
 
 ## Rutas nuevas previstas y fuente
 
@@ -87,11 +87,15 @@ Hecha. Se muestran dos barras GR (gate y compresor) en las tiras de canales; bus
 
 ### Fase 11 - interacción y presentación
 
-Parcial. Theme mantiene roles danger/warning/success/selection/neutral. En oscuro hay tres superficies, bordes y sin sombras; barra inferior fija con estado escrito, solos y capa. Rueda del fader (Shift fino, Ctrl grande), doble clic fader/pan, rueda Q y doble clic EQ; valor junto al puntero mientras se arrastra. Reducir animaciones respeta `animation_time`. No se implementó resalte de cambios externos porque los eventos no separan de forma fiable un cambio de mesa de una edición local.
+Parcial. Theme mantiene roles semánticos danger/warning/success/selection/neutral. El oscuro usa tres superficies, bordes de 1 px y sin sombras; el color de canal se usa en nombre, curva y puntos del EQ con texto ajustado para contraste. La barra inferior fija informa conexión, solos y capa. Mute, solo, selección y capas tienen transición de 120 ms, instantánea con Reducir animaciones. Fader y panorama admiten rueda (Shift fino, Ctrl grande); frecuencia, ganancia, HPF y Q del EQ también, con doble clic para los resets pedidos. El fader y EQ muestran el valor junto al puntero al arrastrar.
+
+Se añadió resaltado breve azul de fader, mute, solo y banda EQ cuando cambia un valor desde la mesa. La red etiqueta como eco local los mensajes que coinciden por ruta/valor con una escritura enviada en los últimos 750 ms y suprime los cambios externos durante sincronización inicial y resincronización periódica. Es una heurística: sin confirmación de protocolo/hardware, una respuesta cuantizada o retrasada podría resaltarse como externa o una modificación física coincidente podría confundirse con un eco. La rueda aún no cubre todos los controles numéricos de Gate, Dinámica, Monitor, salidas y routing; la fase queda parcial. `cargo build --release` termina sin errores ni warnings nuevos.
+
+No probado en X32 Rack real: validar colores y fuente, comportamiento visual de transiciones/cambios externos, que las escrituras locales no generen falsos resaltados y que las operaciones físicas se reflejen en el control correcto.
 
 ## Verificación pendiente en mesa real
 
-No se probó ninguna comunicación con la X32 en esta sesión. Revisar por riesgo: ruteos y salidas; fader, envíos y panorama; mute/solo y mute groups; EQ, gate/dinámica y presets; desconexión/reconexión y valores de estado. Confirmar modelo/firmware cuando se implemente el parser.
+No se probó ninguna comunicación con la X32 en esta sesión; la prueba `--probe` anterior tampoco obtuvo respuesta UDP desde este entorno. Revisar por riesgo: primero mute/fader/envíos/routing con salidas monitorizadas a volumen bajo; después mute groups/solo/EQ/procesado; luego reconexión, escenas solo lectura, RTA/GR, Talkback/Monitor y accesibilidad. El parser de modelo/firmware existe y también requiere confirmación en la Rack.
 ### Prueba de red de esta ejecucion
 
 Se ejecuto `target/release/x32-control-desk.exe --probe 192.168.1.113` en modo de solo lectura. No hubo respuesta UDP en 3 segundos. La prueba solo consulta estado y solicita medidores; no envia parametros de mezcla. No se puede confirmar si el timeout se debe a la mesa apagada, la red o el firewall de este entorno. Repetir desde el PC que comparte red con la Rack y comprobar permiso de entrada UDP en Firewall de Windows.

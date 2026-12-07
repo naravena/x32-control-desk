@@ -1,6 +1,6 @@
 use crate::*;
 use crate::osc::*;
-use crate::theme::{text_size, theme};
+use crate::theme::{text_size, theme, text_on_color, x32_color_rgb, x32_color_text};
 use eframe::egui::{self, Align2, Stroke, Vec2};
 #[derive(Clone, Copy)]
 pub(super) enum EqGraphEdit {
@@ -54,6 +54,8 @@ pub(super) fn draw_eq_graph(
     hpf: Option<f32>,
     selected_band: usize,
     enabled: bool,
+    channel_color: i32,
+    externally_changed: &[bool],
 ) -> (Option<EqGraphEdit>, Option<usize>) {
     let width = ui.available_width().max(320.0);
     let (outer, response) = ui.allocate_exact_size(
@@ -111,16 +113,20 @@ pub(super) fn draw_eq_graph(
             egui::pos2(eq_x(frequency, plot), eq_y(if enabled { eq_graph_gain_at(frequency, bands, active_hpf) } else { 0.0 }, plot))
         })
         .collect();
-    painter.add(egui::Shape::line(curve, Stroke::new(2.6, theme().eq_curve)));
+    let curve_color = if channel_color.rem_euclid(8) == 0 { theme().eq_curve } else { x32_color_text(channel_color, theme().eq_background) };
+    painter.add(egui::Shape::line(curve, Stroke::new(2.6, curve_color)));
 
     for (index, band) in bands.iter().enumerate() {
         let frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
         let gain = eq_gain_from_raw(band.gain);
         let center = egui::pos2(eq_x(frequency, plot), eq_y(gain, plot));
-        let color = theme().eq_bands[index % theme().eq_bands.len()];
+        let color = if channel_color.rem_euclid(8) == 0 { theme().eq_bands[index % theme().eq_bands.len()] } else { x32_color_text(channel_color, theme().eq_background) };
         painter.circle_filled(center, if index == selected_band { 9.0 } else { 7.0 }, color);
-        painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(1.5, theme().outline_bright));
-        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(text_size(12.0)), theme().eq_node_text);
+        painter.circle_stroke(center, if index == selected_band { 10.0 } else { 8.0 }, Stroke::new(if index == selected_band { 2.5 } else { 1.5 }, if channel_color.rem_euclid(8) == 0 { theme().outline_bright } else { x32_color_rgb(channel_color) }));
+        if externally_changed.get(index).copied().unwrap_or(false) {
+            painter.circle_stroke(center, 13.0, Stroke::new(2.0, theme().selection));
+        }
+        painter.text(center, Align2::CENTER_CENTER, (index + 1).to_string(), egui::FontId::proportional(text_size(12.0)), text_on_color(color));
     }
     if let Some(cutoff) = hpf {
         let center = egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot));
@@ -165,14 +171,15 @@ pub(super) fn draw_eq_graph(
                 }
             }
         }
-        let scroll_y = ui.input(|input| input.raw.events.iter().filter_map(|event| {
+        let (scroll_y, modifiers) = ui.input(|input| (input.raw.events.iter().filter_map(|event| {
             if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
-        }).sum::<f32>());
+        }).sum::<f32>(), input.modifiers));
         let mut value_hint = None;
         if scroll_y.abs() > f32::EPSILON {
             if let Some((index, _distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
                 let band = &bands[index];
-                let q = (eq_q_from_raw(band.q) * if scroll_y > 0.0 { 1.1 } else { 1.0 / 1.1 }).clamp(0.3, 10.0);
+                let factor = if modifiers.ctrl { 1.5 } else if modifiers.shift { 1.02 } else { 1.1 };
+                let q = (eq_q_from_raw(band.q) * if scroll_y > 0.0 { 1.0 / factor } else { factor }).clamp(0.3, 10.0);
                 edit = Some(EqGraphEdit::BandQ { index, q });
                 selected = Some(index);
                 value_hint = Some(format!("Q {q:.2}"));

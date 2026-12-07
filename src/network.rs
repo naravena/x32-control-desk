@@ -1,9 +1,19 @@
 use crate::*;
 use crate::osc::*;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
+use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
+
+fn osc_values_match(left: &OscValue, right: &OscValue) -> bool {
+    match (left, right) {
+        (OscValue::Int(a), OscValue::Int(b)) => a == b,
+        (OscValue::Float(a), OscValue::Float(b)) => (a - b).abs() <= 0.003,
+        (OscValue::String(a), OscValue::String(b)) => a == b,
+        _ => false,
+    }
+}
 
 pub(super) fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
     send_packet(socket, mixer, "/xinfo", None);
@@ -43,6 +53,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
     let mut last_meter_subscribe = Instant::now();
     let mut rta_subscribed = false;
     let mut last_rta_subscribe = Instant::now();
+    let mut external_changes_suppressed_until = Instant::now() + Duration::from_secs(3);
+    let mut recent_local_writes: HashMap<String, VecDeque<(OscValue, Instant)>> = HashMap::new();
     let mut last_full_sync = Instant::now();
     let mut waiting_since: Option<Instant> = None;
     let mut last_response: Option<Instant> = None;
@@ -54,6 +66,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
     loop {
         match commands.recv_timeout(Duration::from_millis(35)) {
             Ok(Command::Connect(host, port)) => {
+                recent_local_writes.clear();
                 let address = format!("{host}:{port}")
                     .to_socket_addrs()
                     .ok()
@@ -66,6 +79,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         last_heartbeat = Instant::now();
                         last_meter_subscribe = Instant::now();
                         last_full_sync = Instant::now();
+                        external_changes_suppressed_until = Instant::now() + Duration::from_secs(3);
                         waiting_since = Some(Instant::now());
                         last_response = None;
                         reconnecting = false;
@@ -98,6 +112,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                 }
             }
             Ok(Command::Disconnect) => {
+                recent_local_writes.clear();
                 socket = None;
                 mixer = None;
                 rta_subscribed = false;
@@ -190,6 +205,9 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
             }
             Ok(Command::Send(path, value)) => {
                 if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                    let writes = recent_local_writes.entry(path.clone()).or_default();
+                    writes.push_back((value.clone(), Instant::now()));
+                    while writes.len() > 48 { writes.pop_front(); }
                     send_packet(sock, address, &path, Some(value));
                 }
             }
@@ -213,6 +231,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                             last_response = Some(Instant::now());
                             if reconnecting {
                                 request_initial_state(sock, address, &events);
+                                external_changes_suppressed_until = Instant::now() + Duration::from_secs(3);
                                 if rta_subscribed {
                                     send_meter_subscription(sock, address, "/meters/15");
                                     last_rta_subscribe = Instant::now();
@@ -221,7 +240,19 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                                 last_full_sync = Instant::now();
                                 last_meter_subscribe = Instant::now();
                             }
-                            let _ = events.send(Event::Message(path, value));
+                            let now = Instant::now();
+                            recent_local_writes.retain(|_, writes| {
+                                while writes.front().is_some_and(|(_, sent)| now.duration_since(*sent) > Duration::from_millis(750)) { writes.pop_front(); }
+                                !writes.is_empty()
+                            });
+                            let local_echo = recent_local_writes.get_mut(&path).is_some_and(|writes| {
+                                if let Some(position) = writes.iter().position(|(sent, _)| osc_values_match(sent, &value)) {
+                                    writes.remove(position);
+                                    true
+                                } else { false }
+                            });
+                            let external_change = !local_echo && now >= external_changes_suppressed_until;
+                            let _ = events.send(Event::Message(path, value, external_change));
                             let _ =
                                 events.send(Event::Status(format!("Conectada · {address}"), true));
                         }
@@ -246,6 +277,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
             }
             if last_full_sync.elapsed() >= Duration::from_secs(30) {
                 request_all_state(sock, address);
+                external_changes_suppressed_until = Instant::now() + Duration::from_secs(2);
                 last_full_sync = Instant::now();
             }
             let timed_out = waiting_since.is_some_and(|start| start.elapsed() >= Duration::from_secs(5))

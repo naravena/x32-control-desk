@@ -3,7 +3,7 @@ use crate::osc::*;
 use crate::presets::*;
 use crate::theme::{self, *};
 use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -101,6 +101,43 @@ fn reduction_db(ratio: f32) -> f32 {
     if ratio >= 1.0 { 0.0 } else { (-20.0 * ratio.max(0.001).log10()).clamp(0.0, 60.0) }
 }
 
+fn blend_color(start: Color32, end: Color32, progress: f32) -> Color32 {
+    let progress = progress.clamp(0.0, 1.0);
+    Color32::from_rgb(
+        egui::lerp(start.r() as f32..=end.r() as f32, progress).round() as u8,
+        egui::lerp(start.g() as f32..=end.g() as f32, progress).round() as u8,
+        egui::lerp(start.b() as f32..=end.b() as f32, progress).round() as u8,
+    )
+}
+
+fn wheel_adjust_numeric(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    value: &mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    logarithmic: bool,
+) -> bool {
+    if !response.hovered() { return false; }
+    let (wheel, modifiers) = ui.input(|input| {
+        let wheel = input.raw.events.iter().filter_map(|event| {
+            if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
+        }).sum::<f32>();
+        (wheel, input.modifiers)
+    });
+    if wheel.abs() <= f32::EPSILON { return false; }
+    if logarithmic {
+        let factor = if modifiers.ctrl { 1.5 } else if modifiers.shift { 1.02 } else { 1.10 };
+        *value = if wheel > 0.0 { *value / factor } else { *value * factor };
+    } else {
+        let amount = if modifiers.ctrl { step * 10.0 } else if modifiers.shift { step * 0.1 } else { step };
+        *value += if wheel > 0.0 { -amount } else { amount };
+    }
+    *value = value.clamp(min, max);
+    true
+}
+
 fn rta_sources() -> Vec<(i32, String)> {
     let mut sources: Vec<_> = (0..CHANNELS).map(|index| (index as i32 + 2, format!("Canal {:02}", index + 1))).collect();
     sources.extend((0..BUSES).map(|index| (index as i32 + 50, format!("Bus {:02}", index + 1))));
@@ -193,6 +230,7 @@ pub(super) struct X32App {
     rta_values: Vec<f32>,
     rta_seen: bool,
     rta_subscription_active: bool,
+    external_changes: HashMap<String, Instant>,
     layer: Layer,
     send_bus: usize,
     sends_on_fader: bool,
@@ -215,6 +253,23 @@ pub(super) struct X32App {
 }
 
 impl X32App {
+    fn layer_tab_button(&self, ui: &mut egui::Ui, layer: Layer, width: f32) -> bool {
+        let selected = self.layer == layer;
+        let progress = ui.ctx().animate_bool(ui.make_persistent_id(("layer_tab", layer.label())), selected);
+        let blend = |from: Color32, to: Color32| Color32::from_rgb(
+            egui::lerp(from.r() as f32..=to.r() as f32, progress).round() as u8,
+            egui::lerp(from.g() as f32..=to.g() as f32, progress).round() as u8,
+            egui::lerp(from.b() as f32..=to.b() as f32, progress).round() as u8,
+        );
+        ui.add_sized(
+            [width, 48.0],
+            egui::Button::new(RichText::new(layer.label()).size(text_size(13.0)).strong().color(blend(theme().text_secondary, theme().on_accent)))
+                .fill(blend(theme().surface, theme().accent))
+                .stroke(Stroke::new(if selected { 2.0 } else { 1.0 }, if selected { theme().selection } else { theme().outline_bright }))
+                .corner_radius(14),
+        ).clicked()
+    }
+
     pub(super) fn new() -> Self {
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
@@ -272,6 +327,7 @@ impl X32App {
             rta_values: vec![-128.0; 100],
             rta_seen: false,
             rta_subscription_active: false,
+            external_changes: HashMap::new(),
             layer: Layer::Inputs,
             send_bus: 1,
             sends_on_fader: false,
@@ -299,7 +355,7 @@ impl X32App {
                     self.status = status;
                     self.online = online;
                 }
-                Event::Message(path, value) => self.apply_message(&path, value),
+                Event::Message(path, value, external) => self.apply_message(&path, value, external),
                 Event::MixerInfo(info) => self.mixer_info = Some(info),
                 Event::Discovered(mixers) => {
                     self.discovery_status = if mixers.is_empty() {
@@ -314,7 +370,10 @@ impl X32App {
         }
     }
 
-    fn apply_message(&mut self, path: &str, value: OscValue) {
+    fn apply_message(&mut self, path: &str, value: OscValue, external: bool) {
+        if external && !path.starts_with("/meters/") && path != "node" && path != "/-show/prepos/current" {
+            self.external_changes.insert(path.to_owned(), Instant::now());
+        }
         if path == "node" {
             if let OscValue::String(payload) = &value {
                 let (show_name, scenes) = parse_showdump_node(payload);
@@ -551,6 +610,10 @@ impl X32App {
         let _ = self.commands.send(Command::Connect(host, port));
         self.online = false;
         self.status = "Abriendo conexión OSC…".into();
+    }
+
+    fn external_change_recent(&self, path: &str) -> bool {
+        self.external_changes.get(path).is_some_and(|changed| changed.elapsed() < Duration::from_millis(400))
     }
 
     fn monitor_ui(&mut self, ui: &mut egui::Ui) {
@@ -826,6 +889,7 @@ impl X32App {
 impl eframe::App for X32App {
     fn ui(&mut self, root_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.process_events();
+        self.external_changes.retain(|_, changed| changed.elapsed() < Duration::from_millis(400));
         self.handle_shortcuts(&root_ui.ctx().clone());
         let rta_should_subscribe = self.online && self.layer == Layer::Rta;
         if rta_should_subscribe != self.rta_subscription_active {
@@ -1108,12 +1172,8 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("MEZCLA").size(text_size(14.0)).strong().color(theme().text_secondary));
                     ui.horizontal(|ui| {
                         for layer in [Layer::Inputs, Layer::AuxIn, Layer::FxReturns, Layer::FxRack, Layer::Buses, Layer::Dca, Layer::MainMatrix] {
-                            let selected = self.layer == layer;
-                            let fill = if selected { theme().accent } else { theme().surface };
-                            let text_color = if selected { theme().on_accent } else { theme().text_secondary };
-                            let label = layer.label();
-                            let width = if label.len() > 10 { 148.0 } else { 118.0 };
-                            if ui.add_sized([width, 48.0], egui::Button::new(RichText::new(label).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                            let width = if layer.label().len() > 10 { 148.0 } else { 118.0 };
+                            if self.layer_tab_button(ui, layer, width) {
                                 self.layer = layer;
                             }
                         }
@@ -1124,10 +1184,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("SALIDAS").size(text_size(14.0)).strong().color(theme().text_secondary));
                     ui.horizontal(|ui| {
                         for layer in [Layer::Ultranet, Layer::XlrOut, Layer::AuxOut] {
-                            let selected = self.layer == layer;
-                            let fill = if selected { theme().accent } else { theme().surface };
-                            let text_color = if selected { theme().on_accent } else { theme().text_secondary };
-                            if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(layer.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                            if self.layer_tab_button(ui, layer, 118.0) {
                                 self.layer = layer;
                             }
                         }
@@ -1136,23 +1193,14 @@ impl eframe::App for X32App {
                 ui.separator();
                 ui.vertical(|ui| {
                     ui.label(RichText::new("CONTROL").size(text_size(14.0)).strong().color(theme().text_secondary));
-                    let selected = self.layer == Layer::Monitor;
-                    let fill = if selected { theme().accent } else { theme().surface };
-                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
-                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Monitor.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                    if self.layer_tab_button(ui, Layer::Monitor, 118.0) {
                         self.layer = Layer::Monitor;
                     }
-                    let selected = self.layer == Layer::Scenes;
-                    let fill = if selected { theme().accent } else { theme().surface };
-                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
-                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Scenes.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                    if self.layer_tab_button(ui, Layer::Scenes, 118.0) {
                         self.layer = Layer::Scenes;
                         self.request_scenes();
                     }
-                    let selected = self.layer == Layer::Rta;
-                    let fill = if selected { theme().accent } else { theme().surface };
-                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
-                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Rta.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                    if self.layer_tab_button(ui, Layer::Rta, 118.0) {
                         self.layer = Layer::Rta;
                     }
                 });

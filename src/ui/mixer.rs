@@ -24,6 +24,11 @@ impl X32App {
         } else {
             index
         };
+        let target_strips = if send_mode { &self.send_strips } else { &self.strips };
+        let Some(target_channel) = target_strips.get(index) else { return; };
+        let fader_external = self.external_change_recent(&target_channel.fader_path());
+        let mute_external = self.external_change_recent(&target_channel.on_path());
+        let solo_external = target_channel.solo_path().as_deref().is_some_and(|path| self.external_change_recent(path));
         let Some(last_send) = self.last_fader_send.get_mut(last_index) else {
             return;
         };
@@ -72,10 +77,11 @@ impl X32App {
         let mut open_bus_eq = false;
         let mut request_rename = false;
         let mut select_channel = false;
+        let selection_progress = ui.ctx().animate_bool(ui.make_persistent_id(("strip_selected", index)), self.selected_strip == index && !send_mode);
         let mut card = glass_frame(14, x32_color_tint(channel_color));
-        if self.selected_strip == index && !send_mode {
-            let selection_color = if channel_color.rem_euclid(8) == 0 { theme().selection } else { x32_color_rgb(channel_color) };
-            card = card.stroke(Stroke::new(2.0, selection_color));
+        if selection_progress > 0.0 {
+            let selection_color = if channel_color.rem_euclid(8) == 0 { theme().selection } else { x32_color_text(channel_color, theme().surface) };
+            card = card.stroke(Stroke::new(1.0 + selection_progress, blend_color(theme().outline, selection_color, selection_progress)));
         }
         let command_sender = self.commands.clone();
         card.show(ui, |ui| {
@@ -117,7 +123,7 @@ impl X32App {
                     [strip_width - 20.0, 38.0],
                     egui::Button::new(RichText::new(channel_title)
                         .size(text_size(if compact { 12.0 } else { 14.0 }))
-                        .strong().color(theme().text_main))
+                        .strong().color(x32_color_text(channel_color, x32_color_tint(channel_color))))
                         .fill(x32_color_tint(channel_color))
                         .stroke(Stroke::new(1.0, x32_color_rgb(channel_color)))
                         .corner_radius(8),
@@ -321,6 +327,9 @@ impl X32App {
                             if fader_response.hovered() { theme().accent } else { theme().text_main },
                         ),
                     );
+                    if fader_external {
+                        painter.circle_stroke(knob_center, half_knob + 4.0, Stroke::new(2.0, theme().selection));
+                    }
                     if fader_response.dragged() {
                         if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
                             let value = fader_db(channel.fader).map(|db| format!("{db:+.1} dB"))
@@ -369,6 +378,8 @@ impl X32App {
                 } else {
                     theme().neutral
                 };
+                let mute_progress = ui.ctx().animate_bool(ui.make_persistent_id(("mute_state", channel_kind as u8, channel_number)), if send_mode { channel.on } else { !channel.on });
+                let mute_fill = if send_mode || !channel.on { blend_color(theme().neutral, mute_fill, mute_progress) } else { mute_fill };
                 let mute_text_color = if (send_mode && channel.on) || (!send_mode && !channel.on) {
                     theme().on_accent
                 } else {
@@ -384,7 +395,7 @@ impl X32App {
                             .color(mute_text_color),
                         )
                         .fill(mute_fill)
-                        .stroke(Stroke::new(if (send_mode && channel.on) || (!send_mode && !channel.on) { 2.0 } else { 1.0 }, if (send_mode && channel.on) || (!send_mode && !channel.on) { theme().on_accent } else { theme().outline }))
+                        .stroke(Stroke::new(if mute_external || (send_mode && channel.on) || (!send_mode && !channel.on) { 2.0 } else { 1.0 }, if mute_external { theme().selection } else if (send_mode && channel.on) || (!send_mode && !channel.on) { theme().on_accent } else { theme().outline }))
                         .corner_radius(7)
                         .min_size(Vec2::new(strip_width - 20.0, button_height)),
                     )
@@ -406,11 +417,8 @@ impl X32App {
                         OscValue::Int(if channel.on { 1 } else { 0 }),
                     ));
                 }
-                let solo_fill = if channel.solo {
-                    theme().warning
-                } else {
-                    theme().neutral
-                };
+                let solo_progress = ui.ctx().animate_bool(ui.make_persistent_id(("solo_state", channel_kind as u8, channel_number)), channel.solo);
+                let solo_fill = blend_color(theme().neutral, theme().warning, solo_progress);
                 if let Some(solo_path) = solo_path {
                     let solo_response = ui
                         .add_enabled(
@@ -422,7 +430,7 @@ impl X32App {
                                     .color(theme().text_main),
                             )
                             .fill(solo_fill)
-                            .stroke(Stroke::new(if channel.solo { 2.0 } else { 1.0 }, if channel.solo { theme().on_accent } else { theme().outline }))
+                            .stroke(Stroke::new(if solo_external || channel.solo { 2.0 } else { 1.0 }, if solo_external { theme().selection } else if channel.solo { theme().on_accent } else { theme().outline }))
                             .corner_radius(7)
                             .min_size(Vec2::new(strip_width - 20.0, button_height)),
                         )

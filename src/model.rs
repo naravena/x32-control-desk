@@ -37,7 +37,7 @@ pub(crate) enum Command {
 #[derive(Debug)]
 pub(crate) enum Event {
     Status(String, bool),
-    Message(String, OscValue),
+    Message(String, OscValue, bool),
     MixerInfo(MixerInfo),
     Discovered(Vec<MixerInfo>),
 }
