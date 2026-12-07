@@ -76,7 +76,7 @@ impl X32App {
                     let led = if channel.seen {
                         theme().accent
                     } else {
-                        theme().outline
+                        theme().neutral
                     };
                     ui.add_space(if compact { 0.0 } else { 16.0 });
                     ui.painter().circle_filled(
@@ -215,11 +215,11 @@ impl X32App {
                         );
                         let db = meter_db(channel.meter).unwrap_or(-60.0);
                         let color = if db >= 0.0 {
-                            theme().meter_clip
+                            theme().danger
                         } else if db >= -6.0 {
                             theme().meter_caution
                         } else {
-                            theme().meter_good
+                            theme().success
                         };
                         painter.rect_filled(fill_rect, 2.0, color);
                     }
@@ -282,7 +282,7 @@ impl X32App {
                     painter.rect_stroke(
                         fader_rect,
                         8.0,
-                        Stroke::new(1.0, theme().outline),
+                        Stroke::new(1.0, theme().neutral),
                         egui::StrokeKind::Inside,
                     );
                     let groove_width = 12.0_f32.min(fader_rect.width() - 8.0).max(8.0);
@@ -296,7 +296,7 @@ impl X32App {
                         groove_rect.right_bottom(),
                     );
                     painter.rect_filled(active_rect, groove_width * 0.5, theme().accent);
-                    painter.circle_filled(knob_center, half_knob, Color32::WHITE);
+                    painter.circle_filled(knob_center, half_knob, theme().on_accent);
                     painter.circle_stroke(
                         knob_center,
                         half_knob,
@@ -335,16 +335,16 @@ impl X32App {
                     "MUTE"
                 };
                 let mute_fill = if send_mode && channel.on {
-                    theme().meter_good
+                    theme().success
                 } else if !send_mode && !channel.on {
-                    theme().meter_clip
+                    theme().danger
                 } else {
-                    theme().outline
+                    theme().neutral
                 };
                 let mute_text_color = if (send_mode && channel.on) || (!send_mode && !channel.on) {
-                    Color32::WHITE
+                    theme().on_accent
                 } else {
-                    Color32::from_rgb(36, 57, 64)
+                    theme().text_main
                 };
                 if ui
                     .add_enabled(
@@ -373,9 +373,9 @@ impl X32App {
                     ));
                 }
                 let solo_fill = if channel.solo {
-                    Color32::from_rgb(228, 172, 49)
+                    theme().warning
                 } else {
-                    theme().outline
+                    theme().neutral
                 };
                 if let Some(solo_path) = solo_path {
                     if ui
@@ -385,7 +385,7 @@ impl X32App {
                                 RichText::new(if compact { "S" } else { "SOLO" })
                                     .size(text_size(14.0))
                                     .strong()
-                                    .color(Color32::from_rgb(36, 57, 64)),
+                                    .color(theme().text_main),
                             )
                             .fill(solo_fill)
                             .corner_radius(7)
@@ -418,4 +418,6 @@ impl X32App {
         }
     }
 }
+
+
 

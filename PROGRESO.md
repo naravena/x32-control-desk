@@ -8,7 +8,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 |---|---|---|
 | 0 | hecha | Completar la separación sin cambios funcionales: OSC, red, modelos, ajustes, tema y vistas UI. |
 | 1 | hecha | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
-| 2 | pendiente | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
+| 2 | hecha | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | pendiente | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
 | 4 | pendiente | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
 | 5 | pendiente | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
@@ -42,4 +42,12 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - Los mute groups ya alternaban en la interfaz; ahora se solicitan sus estados al conectar y siguen sincronizándose por respuesta /config/mute/N (documentada; lectura pendiente de probar en la Rack).
 - MUTE ya se mostraba con etiqueta constante y rojo al silenciar; conservado. La reserva fija de espacio de la tira se redujo para que el fader use más altura disponible; la cabecera continúa siendo el único scroll vertical del mezclador.
 - No se conectó a la mesa real. Verificar: estado inicial de MG 1–6, alternancia de cada grupo, que el fader termina exactamente en el valor soltado y que ninguna tira requiere scroll vertical.
+
+
+
+### Fase 2 completada
+- Theme centraliza los colores de interfaz y los temas claro/oscuro; el tema oscuro es predeterminado. Las vistas ya no contienen colores RGB literales.
+- Escala de texto persistente 0,85×–1,5×, con tamaño mínimo de 12 px. Contraste corregido en los roles de texto/selección y desvanecimiento de texto deshabilitado eliminado para mantener legibilidad.
+- Reducir animaciones se persiste en settings.ini y ajusta nimation_time a cero. La preferencia es manual; no se consulta la configuración de accesibilidad de Windows.
+- No requiere prueba de mesa. Verificar visualmente ambas apariencias y el contraste de estados deshabilitados en Windows.
 

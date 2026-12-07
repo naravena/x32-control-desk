@@ -8,6 +8,7 @@ pub(super) struct UiSettings {
     pub(super) ui_scale: f32,
     pub(super) text_scale: f32,
     pub(super) dark_theme: bool,
+    pub(super) reduce_animations: bool,
     pub(super) channel_width: f32,
     pub(super) fader_width: f32,
     pub(super) fader_knob_diameter: f32,
@@ -21,6 +22,7 @@ impl Default for UiSettings {
             ui_scale: 1.0,
             text_scale: 1.0,
             dark_theme: true,
+            reduce_animations: false,
             channel_width: 120.0,
             fader_width: 44.0,
             fader_knob_diameter: 48.0,
@@ -57,6 +59,7 @@ pub(super) fn load_ui_settings() -> UiSettings {
             "ui_scale" => settings.ui_scale = value.clamp(0.8, 1.5),
             "text_scale" => settings.text_scale = value.clamp(0.85, 1.5),
             "dark_theme" => settings.dark_theme = value != 0.0,
+            "reduce_animations" => settings.reduce_animations = value != 0.0,
             "channel_width" => settings.channel_width = value.clamp(60.0, 120.0),
             "fader_width" => settings.fader_width = value.clamp(16.0, 48.0),
             "fader_knob_diameter" => settings.fader_knob_diameter = value.clamp(20.0, 64.0),
@@ -75,9 +78,11 @@ pub(super) fn save_ui_settings(settings: UiSettings) {
         return;
     }
     let contents = format!(
-        "ui_scale={:.2}\ntext_scale={:.2}\ndark_theme={}\nchannel_width={:.0}\nfader_width={:.0}\nfader_knob_diameter={:.0}\nfader_height={:.0}\nbutton_height={:.0}\n",
-        settings.ui_scale, settings.text_scale, u8::from(settings.dark_theme), settings.channel_width, settings.fader_width, settings.fader_knob_diameter, settings.fader_height, settings.button_height,
+        "ui_scale={:.2}\ntext_scale={:.2}\ndark_theme={}\nchannel_width={:.0}\nfader_width={:.0}\nfader_knob_diameter={:.0}\nfader_height={:.0}\nbutton_height={:.0}\nreduce_animations={}\n",
+        settings.ui_scale, settings.text_scale, u8::from(settings.dark_theme), settings.channel_width, settings.fader_width, settings.fader_knob_diameter, settings.fader_height, settings.button_height, u8::from(settings.reduce_animations),
     );
     let _ = std::fs::write(path, contents);
 }
+
+
 

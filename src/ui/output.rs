@@ -53,7 +53,7 @@ impl X32App {
                         RichText::new(route.label())
                             .size(text_size(14.0))
                             .strong()
-                            .color(Color32::from_rgb(36, 57, 64)),
+                            .color(theme().text_main),
                     );
                     ui.add_enabled_ui(connected, |ui| {
                         let before_source = route.source;
@@ -118,3 +118,4 @@ impl X32App {
         }
     }
 }
+

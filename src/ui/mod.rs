@@ -51,7 +51,7 @@ fn glass_frame(radius: u8, fill: Color32) -> Frame {
             offset: [0, 5],
             blur: 14,
             spread: 0,
-            color: Color32::from_black_alpha(18),
+            color: theme().shadow_tint,
         })
 }
 
@@ -68,7 +68,7 @@ fn liquid_glass_frame(radius: u8) -> Frame {
             offset: [0, 7],
             blur: 22,
             spread: 0,
-            color: Color32::from_rgba_unmultiplied(28, 54, 80, 28),
+            color: theme().shadow_tint,
         })
 }
 
@@ -368,6 +368,7 @@ impl eframe::App for X32App {
         ctx.set_zoom_factor(self.settings.ui_scale);
 
         let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
+        style.animation_time = if self.settings.reduce_animations { 0.0 } else { 0.12 };
         style.spacing.interact_size = Vec2::new(48.0, 48.0);
         style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(text_size(14.0)));
         style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(text_size(14.0)));
@@ -394,13 +395,13 @@ impl eframe::App for X32App {
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.6, theme().accent_hover);
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.2, theme().accent);
         visuals.widgets.active.bg_fill = theme().accent;
-        visuals.widgets.active.fg_stroke = Stroke::new(1.6, Color32::WHITE);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.6, theme().on_accent);
         visuals.widgets.active.bg_stroke = Stroke::new(1.2, theme().accent_hover);
         visuals.widgets.open.bg_fill = theme().accent_soft;
         visuals.widgets.open.fg_stroke = Stroke::new(1.5, theme().accent_hover);
-        visuals.selection.bg_fill = theme().accent;
+        visuals.selection.bg_fill = theme().selection;
         visuals.override_text_color = Some(theme().text_main);
-        visuals.disabled_alpha = 0.78;
+        visuals.disabled_alpha = 1.0;
         visuals.hyperlink_color = theme().accent;
         ctx.set_visuals(visuals);
 
@@ -425,7 +426,7 @@ impl eframe::App for X32App {
                         offset: [0, 5],
                         blur: 20,
                         spread: 0,
-                        color: Color32::from_rgba_unmultiplied(28, 54, 80, 24),
+                        color: theme().shadow_tint,
                     }),
             )
             .show(root_ui, |ui| {
@@ -469,7 +470,7 @@ impl eframe::App for X32App {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("Conectar").strong().color(Color32::WHITE),
+                                    RichText::new("Conectar").strong().color(theme().on_accent),
                                 )
                                 .fill(theme().accent)
                                 .corner_radius(8)
@@ -502,7 +503,7 @@ impl eframe::App for X32App {
                     );
                     ui.label(RichText::new(&self.status).size(text_size(14.0)).color(status_color));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add_sized([128.0, 44.0], egui::Button::new(RichText::new("Apariencia").size(text_size(14.0)).strong().color(Color32::WHITE)).fill(theme().accent).corner_radius(8)).clicked() {
+                        if ui.add_sized([128.0, 44.0], egui::Button::new(RichText::new("Apariencia").size(text_size(14.0)).strong().color(theme().on_accent)).fill(theme().accent).corner_radius(8)).clicked() {
                             self.settings_open = !self.settings_open;
                         }
                         ui.label(
@@ -520,17 +521,17 @@ impl eframe::App for X32App {
             painter.circle_filled(
                 egui::pos2(canvas.right() - 130.0, canvas.top() + 120.0),
                 300.0,
-                Color32::from_rgba_unmultiplied(100, 177, 229, 24),
+                theme().ambient_blue,
             );
             painter.circle_filled(
                 egui::pos2(canvas.left() + 120.0, canvas.bottom() - 70.0),
                 260.0,
-                Color32::from_rgba_unmultiplied(115, 151, 221, 18),
+                theme().ambient_violet,
             );
             painter.circle_stroke(
                 egui::pos2(canvas.right() - 170.0, canvas.top() + 150.0),
                 380.0,
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 85)),
+                Stroke::new(1.0, theme().ambient_outline),
             );
             // Use the visible, DPI-scaled egui clip rectangle, not the layout's
             // potentially unbounded available height inside a scroll area.
@@ -562,10 +563,10 @@ impl eframe::App for X32App {
                         for layer in [Layer::Inputs, Layer::AuxIn, Layer::FxReturns, Layer::FxRack, Layer::Buses, Layer::Dca, Layer::MainMatrix] {
                             let selected = self.layer == layer;
                             let fill = if selected { theme().accent } else { theme().surface };
-                            let text_color = if selected { Color32::WHITE } else { theme().text_secondary };
+                            let text_color = if selected { theme().on_accent } else { theme().text_secondary };
                             let label = layer.label();
                             let width = if label.len() > 10 { 148.0 } else { 118.0 };
-                            if ui.add_sized([width, 48.0], egui::Button::new(RichText::new(label).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 235))).corner_radius(14)).clicked() {
+                            if ui.add_sized([width, 48.0], egui::Button::new(RichText::new(label).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
                                 self.layer = layer;
                             }
                         }
@@ -578,8 +579,8 @@ impl eframe::App for X32App {
                         for layer in [Layer::Ultranet, Layer::XlrOut, Layer::AuxOut] {
                             let selected = self.layer == layer;
                             let fill = if selected { theme().accent } else { theme().surface };
-                            let text_color = if selected { Color32::WHITE } else { theme().text_secondary };
-                            if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(layer.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 235))).corner_radius(14)).clicked() {
+                            let text_color = if selected { theme().on_accent } else { theme().text_secondary };
+                            if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(layer.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
                                 self.layer = layer;
                             }
                         }
@@ -614,7 +615,7 @@ impl eframe::App for X32App {
                         self.dynamics_open = Some(target); self.preamp_open = None; self.gate_open = None; self.eq_open = None;
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
                     }
-                    if ui.add_sized([120.0, 42.0], egui::Button::new(RichText::new("EQ y presets").strong().color(Color32::WHITE)).fill(theme().accent).corner_radius(8)).clicked() {
+                    if ui.add_sized([120.0, 42.0], egui::Button::new(RichText::new("EQ y presets").strong().color(theme().on_accent)).fill(theme().accent).corner_radius(8)).clicked() {
                         self.eq_open = Some(target); self.preamp_open = None; self.gate_open = None; self.dynamics_open = None;
                         let _ = self.commands.send(Command::RequestEq(channel_number));
                         let _ = self.commands.send(Command::RequestChannelProcessing(channel_number));
@@ -627,7 +628,7 @@ impl eframe::App for X32App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Grupos de mute").strong().color(theme().accent_text));
                 for group in 1..=6 {
-                    if ui.add_enabled(self.online, egui::Button::new(RichText::new(format!("MG {group}")).color(if self.mute_groups[group - 1] { Color32::WHITE } else { theme().text_main })).fill(if self.mute_groups[group - 1] { theme().meter_clip } else { theme().surface_alt })).on_hover_text(format!("Alternar el grupo de mute {group}")).clicked() {
+                    if ui.add_enabled(self.online, egui::Button::new(RichText::new(format!("MG {group}")).color(if self.mute_groups[group - 1] { theme().on_accent } else { theme().text_main })).fill(if self.mute_groups[group - 1] { theme().meter_clip } else { theme().surface_alt })).on_hover_text(format!("Alternar el grupo de mute {group}")).clicked() {
                         self.mute_groups[group - 1] = !self.mute_groups[group - 1];
                         let _ = self.commands.send(Command::Send(format!("/config/mute/{group}"), OscValue::Int(i32::from(self.mute_groups[group - 1]))));
                     }
@@ -639,6 +640,7 @@ impl eframe::App for X32App {
                 liquid_glass_frame(16).show(ui, |ui| {
                     ui.label(RichText::new("Ajustes de interfaz").size(text_size(14.0)).strong().color(theme().accent_text));
                     let before = self.settings;
+                    ui.checkbox(&mut self.settings.reduce_animations, "Reducir animaciones").on_hover_text("Desactiva transiciones y pulsos visuales; los medidores siguen actualizándose.");
                     ui.label("Ajusta los controles a tu pantalla. Los cambios se guardan automáticamente.");
                     ui.horizontal(|ui| {
                         ui.label("Tema");
@@ -657,6 +659,7 @@ impl eframe::App for X32App {
                     });
                     if (before.ui_scale - self.settings.ui_scale).abs() > 0.01
                         || before.dark_theme != self.settings.dark_theme
+                        || before.reduce_animations != self.settings.reduce_animations
                         || (before.text_scale - self.settings.text_scale).abs() > 0.01
                         || (before.button_height - self.settings.button_height).abs() > 0.1
                         || (before.fader_width - self.settings.fader_width).abs() > 0.1
@@ -742,3 +745,7 @@ impl eframe::App for X32App {
         self.rename_window(&ctx);
     }
 }
+
+
+
+
