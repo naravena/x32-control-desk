@@ -256,6 +256,22 @@ impl X32App {
     fn layer_tab_button(&self, ui: &mut egui::Ui, layer: Layer, width: f32) -> bool {
         let selected = self.layer == layer;
         let progress = ui.ctx().animate_bool(ui.make_persistent_id(("layer_tab", layer.label())), selected);
+        let label = if width < 100.0 {
+            match layer {
+                Layer::AuxIn => "Entr. aux",
+                Layer::FxReturns => "Ret. FX",
+                Layer::FxRack => "Rack FX",
+                Layer::Buses => "Buses",
+                Layer::MainMatrix => "Main/MTX",
+                Layer::Ultranet => "P16",
+                Layer::XlrOut => "XLR",
+                Layer::AuxOut => "Sal. aux",
+                _ => layer.label(),
+            }
+        } else {
+            layer.label()
+        };
+        let label_size = if width < 100.0 { 12.0 } else { 13.0 };
         let blend = |from: Color32, to: Color32| Color32::from_rgb(
             egui::lerp(from.r() as f32..=to.r() as f32, progress).round() as u8,
             egui::lerp(from.g() as f32..=to.g() as f32, progress).round() as u8,
@@ -263,11 +279,69 @@ impl X32App {
         );
         ui.add_sized(
             [width, 48.0],
-            egui::Button::new(RichText::new(layer.label()).size(text_size(13.0)).strong().color(blend(theme().text_secondary, theme().on_accent)))
+            egui::Button::new(RichText::new(label).size(text_size(label_size)).strong().color(blend(theme().text_secondary, theme().on_accent)))
                 .fill(blend(theme().surface, theme().accent))
                 .stroke(Stroke::new(if selected { 2.0 } else { 1.0 }, if selected { theme().selection } else { theme().outline_bright }))
                 .corner_radius(14),
         ).clicked()
+    }
+
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.settings_open { return; }
+        let screen = ctx.content_rect();
+        let max_width = (screen.width() - 24.0).clamp(320.0, 620.0);
+        let max_height = (screen.height() - 96.0).clamp(280.0, 620.0);
+        let mut open = true;
+        egui::Window::new("Ajustes de interfaz")
+            .open(&mut open)
+            .resizable(true)
+            .default_pos(egui::pos2(screen.right() - max_width - 12.0, screen.top() + 16.0))
+            .default_size([max_width.min(560.0), max_height.min(440.0)])
+            .max_size([max_width, max_height])
+            .vscroll(true)
+            .show(ctx, |ui| {
+                let before = self.settings;
+                ui.checkbox(&mut self.settings.reduce_animations, "Reducir animaciones")
+                    .on_hover_text("Desactiva transiciones y pulsos visuales; los medidores siguen actualizándose.");
+                ui.label("Los ajustes se guardan automáticamente.");
+                ui.horizontal(|ui| {
+                    ui.label("Tema");
+                    ui.selectable_value(&mut self.settings.dark_theme, true, "Oscuro");
+                    ui.selectable_value(&mut self.settings.dark_theme, false, "Claro");
+                });
+                let response = ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.ui_scale, 0.8, 1.5, 0.05, false);
+                let response = ui.add(egui::Slider::new(&mut self.settings.text_scale, 0.85..=1.5).step_by(0.05).text("Tamaño de texto").suffix("×"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.text_scale, 0.85, 1.5, 0.05, false);
+                let response = ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.button_height, 40.0, 72.0, 1.0, false);
+                let response = ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_width, 16.0, 48.0, 1.0, false);
+                let response = ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 20.0..=64.0).text("Pomo del fader").suffix(" px"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_knob_diameter, 20.0, 64.0, 1.0, false);
+                response.on_hover_text("Ajusta el diámetro del pomo; la pista gana el ancho necesario automáticamente.");
+                let response = ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_height, 150.0, 360.0, 2.0, false);
+                let response = ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
+                let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.channel_width, 60.0, 120.0, 1.0, false);
+                if (before.ui_scale - self.settings.ui_scale).abs() > 0.01
+                    || before.dark_theme != self.settings.dark_theme
+                    || before.reduce_animations != self.settings.reduce_animations
+                    || (before.text_scale - self.settings.text_scale).abs() > 0.01
+                    || (before.button_height - self.settings.button_height).abs() > 0.1
+                    || (before.fader_width - self.settings.fader_width).abs() > 0.1
+                    || (before.fader_knob_diameter - self.settings.fader_knob_diameter).abs() > 0.1
+                    || (before.fader_height - self.settings.fader_height).abs() > 0.1
+                    || (before.channel_width - self.settings.channel_width).abs() > 0.1
+                {
+                    save_ui_settings(self.settings);
+                }
+                if ui.button("Restablecer tamaños de interfaz").clicked() {
+                    self.settings = UiSettings::default();
+                    save_ui_settings(self.settings);
+                }
+            });
+        self.settings_open = open;
     }
 
     pub(super) fn new() -> Self {
@@ -1149,7 +1223,10 @@ impl eframe::App for X32App {
             // Use the visible, DPI-scaled egui clip rectangle, not the layout's
             // potentially unbounded available height inside a scroll area.
             let visible_height = (ui.clip_rect().bottom() - ui.cursor().top()).max(0.0);
-            let header_height = (visible_height - 400.0).max(40.0).min(visible_height);
+            // Reserve most of the available height for the channel strips.
+            // On short displays, the header scrolls instead of pushing faders below the window.
+            let mixer_area = (visible_height * 0.62).clamp(280.0, 480.0).min(visible_height);
+            let header_height = (visible_height - mixer_area).max(40.0).min(visible_height);
             egui::ScrollArea::vertical().id_salt("mixer_header_scroll").max_height(header_height).auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -1164,6 +1241,7 @@ impl eframe::App for X32App {
             });
             ui.label(RichText::new(self.layer.description()).size(text_size(13.0)).color(theme().text_secondary));
             ui.add_space(10.0);
+            let layer_button_width = (ui.clip_rect().width() / 15.0).clamp(78.0, 118.0);
             egui::ScrollArea::horizontal()
             .id_salt("layer_tabs_scroll")
             .max_height(82.0)
@@ -1174,8 +1252,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("MEZCLA").size(text_size(14.0)).strong().color(theme().text_secondary));
                     ui.horizontal(|ui| {
                         for layer in [Layer::Inputs, Layer::AuxIn, Layer::FxReturns, Layer::FxRack, Layer::Buses, Layer::Dca, Layer::MainMatrix] {
-                            let width = if layer.label().len() > 10 { 148.0 } else { 118.0 };
-                            if self.layer_tab_button(ui, layer, width) {
+                            if self.layer_tab_button(ui, layer, layer_button_width) {
                                 self.layer = layer;
                             }
                         }
@@ -1186,7 +1263,7 @@ impl eframe::App for X32App {
                     ui.label(RichText::new("SALIDAS").size(text_size(14.0)).strong().color(theme().text_secondary));
                     ui.horizontal(|ui| {
                         for layer in [Layer::Ultranet, Layer::XlrOut, Layer::AuxOut] {
-                            if self.layer_tab_button(ui, layer, 118.0) {
+                            if self.layer_tab_button(ui, layer, layer_button_width) {
                                 self.layer = layer;
                             }
                         }
@@ -1195,16 +1272,18 @@ impl eframe::App for X32App {
                 ui.separator();
                 ui.vertical(|ui| {
                     ui.label(RichText::new("CONTROL").size(text_size(14.0)).strong().color(theme().text_secondary));
-                    if self.layer_tab_button(ui, Layer::Monitor, 118.0) {
-                        self.layer = Layer::Monitor;
-                    }
-                    if self.layer_tab_button(ui, Layer::Scenes, 118.0) {
-                        self.layer = Layer::Scenes;
-                        self.request_scenes();
-                    }
-                    if self.layer_tab_button(ui, Layer::Rta, 118.0) {
-                        self.layer = Layer::Rta;
-                    }
+                    ui.horizontal(|ui| {
+                        if self.layer_tab_button(ui, Layer::Monitor, layer_button_width) {
+                            self.layer = Layer::Monitor;
+                        }
+                        if self.layer_tab_button(ui, Layer::Scenes, layer_button_width) {
+                            self.layer = Layer::Scenes;
+                            self.request_scenes();
+                        }
+                        if self.layer_tab_button(ui, Layer::Rta, layer_button_width) {
+                            self.layer = Layer::Rta;
+                        }
+                    });
                 });
             });
             });
@@ -1267,54 +1346,6 @@ impl eframe::App for X32App {
             });
             ui.add_space(10.0);
 
-            if self.settings_open {
-                liquid_glass_frame(16).show(ui, |ui| {
-                    ui.label(RichText::new("Ajustes de interfaz").size(text_size(14.0)).strong().color(theme().accent_text));
-                    let before = self.settings;
-                    ui.checkbox(&mut self.settings.reduce_animations, "Reducir animaciones").on_hover_text("Desactiva transiciones y pulsos visuales; los medidores siguen actualizándose.");
-                    ui.label("Ajusta los controles a tu pantalla. Los cambios se guardan automáticamente.");
-                    ui.horizontal(|ui| {
-                        ui.label("Tema");
-                        ui.selectable_value(&mut self.settings.dark_theme, true, "Oscuro");
-                        ui.selectable_value(&mut self.settings.dark_theme, false, "Claro");
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        let response = ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.ui_scale, 0.8, 1.5, 0.05, false);
-                        let response = ui.add(egui::Slider::new(&mut self.settings.text_scale, 0.85..=1.5).step_by(0.05).text("Tamaño de texto").suffix("×"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.text_scale, 0.85, 1.5, 0.05, false);
-                        let response = ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.button_height, 40.0, 72.0, 1.0, false);
-                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_width, 16.0, 48.0, 1.0, false);
-                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 20.0..=64.0).text("Pomo del fader").suffix(" px"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_knob_diameter, 20.0, 64.0, 1.0, false);
-                        response.on_hover_text("Ajusta el diámetro del pomo; la pista gana el ancho necesario automáticamente.");
-                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_height, 150.0, 360.0, 2.0, false);
-                        let response = ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
-                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.channel_width, 60.0, 120.0, 1.0, false);
-                    });
-                    if (before.ui_scale - self.settings.ui_scale).abs() > 0.01
-                        || before.dark_theme != self.settings.dark_theme
-                        || before.reduce_animations != self.settings.reduce_animations
-                        || (before.text_scale - self.settings.text_scale).abs() > 0.01
-                        || (before.button_height - self.settings.button_height).abs() > 0.1
-                        || (before.fader_width - self.settings.fader_width).abs() > 0.1
-                        || (before.fader_knob_diameter - self.settings.fader_knob_diameter).abs() > 0.1
-                        || (before.fader_height - self.settings.fader_height).abs() > 0.1
-                        || (before.channel_width - self.settings.channel_width).abs() > 0.1
-                    {
-                        save_ui_settings(self.settings);
-                    }
-                    if ui.button("Restablecer tamaños de interfaz").clicked() {
-                        self.settings = UiSettings::default();
-                        save_ui_settings(self.settings);
-                    }
-                });
-                ui.add_space(10.0);
-            }
-
             if self.layer == Layer::Buses {
                 ui.horizontal_wrapped(|ui| {
                     let selected_fill = if self.sends_on_fader { theme().surface } else { theme().accent };
@@ -1372,6 +1403,7 @@ impl eframe::App for X32App {
             }
 
         });
+        self.settings_window(&ctx);
         self.bus_eq_window(&ctx);
         self.rename_window(&ctx);
     }

@@ -93,6 +93,10 @@ Se añadió resaltado breve azul de fader, mute, solo y banda EQ cuando cambia u
 
 No probado en X32 Rack real: validar colores y fuente, comportamiento visual de transiciones/cambios externos, que las escrituras locales no generen falsos resaltados y que las operaciones físicas se reflejen en el control correcto.
 
+### Ajuste de interfaz - adaptación a pantalla
+
+Hecho. La ventana principal reserva la mayor parte del alto visible para las tiras, limita el encabezado a una zona desplazable y adapta el ancho/etiquetas de las pestañas al ancho disponible. Monitor, Escenas y RTA se mantienen en una fila. Apariencia abre en una ventana flotante redimensionable con scroll, por lo que sus controles no desplazan los faders. Comprobado visualmente en una ventana de escritorio de 1450×870; `cargo build --release` termina correctamente. No se pudo comprobar en la pantalla/resolución física del usuario ni en la X32 conectada.
+
 ## Verificación pendiente en mesa real
 
 No se probó ninguna comunicación con la X32 en esta sesión; la prueba `--probe` anterior tampoco obtuvo respuesta UDP desde este entorno. Revisar por riesgo: primero mute/fader/envíos/routing con salidas monitorizadas a volumen bajo; después mute groups/solo/EQ/procesado; luego reconexión, escenas solo lectura, RTA/GR, Talkback/Monitor y accesibilidad. El parser de modelo/firmware existe y también requiere confirmación en la Rack.

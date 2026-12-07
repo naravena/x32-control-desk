@@ -69,6 +69,8 @@ Los atajos de mezcla solo actuan cuando no hay un campo de texto con foco:
 
 En **Apariencia** puedes cambiar tema claro/oscuro, escala de interfaz, tamano de texto (0,85x-1,5x), reducir animaciones, ancho de pista, ancho/alto del fader, alto de botones y diametro del pomo. Los ajustes se guardan localmente.
 
+La distribución usa el espacio visible de la ventana: el encabezado se desplaza si hace falta para conservar altura para los faders, las pestañas acortan sus etiquetas y pueden desplazarse horizontalmente, y Apariencia se abre en una ventana flotante redimensionable. No se ha comprobado todavía en todas las resoluciones ni escalas DPI de Windows.
+
 La rueda sobre cualquier slider numérico ajusta su valor; Shift aplica paso fino y Ctrl paso amplio. Esto incluye mezcla, procesado, FX, monitor/Talkback y ajustes visuales. Los controles logarítmicos cambian proporcionalmente. El fader también admite rueda; doble clic lo restablece a 0 dB. Doble clic en panorama lo centra y doble clic en el gráfico EQ devuelve la ganancia de la banda a 0 dB. Estos gestos envían cambios a la mesa solo al usarlos directamente y solo si el control está habilitado. Faders, mute, solo y bandas EQ muestran un breve resalte azul cuando reciben un cambio originado en la mesa; la clasificación necesita comprobarse con X32 Rack real.
 
 ## Seguridad y verificacion
