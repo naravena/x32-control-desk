@@ -20,6 +20,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Medicion y RTA | Parcial | Medidores de nivel con pico retenido y CLIP. GR y RTA no implementados hasta confirmar indices, decodificacion y escalas de los bloques empaquetados. |
 | Grabador USB / interfaz DAW | No previsto por OSC | La app no transporta audio ni configura el controlador/driver multicanal USB. La grabacion depende de la mesa, la tarjeta y el DAW. |
 | Control DAW | Pendiente | Mackie Control/HUI y transporte no implementados. |
+| Accesibilidad | Implementado, sin verificar en Windows | AccessKit activado, nombres accesibles para controles clave, foco visible y zona EQ ampliada; falta validar con lector de pantalla. |
 | Superficie fisica X32 | Fuera de alcance actual | No reprograma encoders, botones y faders fisicos. La app tiene sus propias capas, controles y preferencias visuales. |
 | Utilidades y firmware | Fuera de alcance actual | Guardar shows nativos y actualizar firmware no se hace desde esta app. |
 

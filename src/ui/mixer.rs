@@ -141,15 +141,17 @@ impl X32App {
                 }
                 if show_eq_button {
                     ui.add_space(6.0);
-                    if ui
-                        .add(
+                    let eq_response = ui.add(
                             egui::Button::new(RichText::new("EQ").strong().color(theme().accent_text))
                                 .corner_radius(7)
                                 .min_size(Vec2::new(strip_width - 20.0, 38.0)),
-                        )
-                        .on_hover_text("Abrir EQ de este canal")
-                        .clicked()
-                    {
+                        );
+                    eq_response.widget_info(|| egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        connected,
+                        format!("Abrir ecualizador del canal {} {}", channel_number, name),
+                    ));
+                    if eq_response.on_hover_text("Abrir EQ de este canal").clicked() {
                         if channel_kind == StripKind::Input {
                             open_eq = true;
                         } else {

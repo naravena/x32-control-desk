@@ -504,7 +504,10 @@ impl eframe::App for X32App {
         visuals.widgets.active.fg_stroke = Stroke::new(1.6, theme().on_accent);
         // egui representa el foco de teclado como estado activo: un contorno
         // de 2 px con contraste alto lo hace visible también sin ratón.
-        visuals.widgets.active.bg_stroke = Stroke::new(2.0, theme().on_accent);
+        visuals.widgets.active.bg_stroke = Stroke::new(
+            2.0,
+            if theme().dark { theme().outline_bright } else { theme().selection },
+        );
         visuals.widgets.open.bg_fill = theme().accent_soft;
         visuals.widgets.open.fg_stroke = Stroke::new(1.5, theme().accent_hover);
         visuals.selection.bg_fill = theme().selection;
@@ -561,21 +564,33 @@ impl eframe::App for X32App {
                             .size(text_size(14.0))
                             .color(theme().text_secondary),
                     );
-                    ui.add(
+                    let host_response = ui.add(
                         egui::TextEdit::singleline(&mut self.host)
                             .desired_width(145.0)
+                            .hint_text("IP de la mesa")
                             .font(egui::TextStyle::Monospace),
                     );
+                    host_response.widget_info(|| egui::WidgetInfo::labeled(
+                        egui::Role::TextInput,
+                        true,
+                        "Dirección IP de la mesa X32",
+                    ));
                     ui.label(
                         RichText::new("UDP")
                             .size(text_size(12.0))
                             .color(theme().text_secondary),
                     );
-                    ui.add(
+                    let port_response = ui.add(
                         egui::TextEdit::singleline(&mut self.port)
                             .desired_width(65.0)
+                            .hint_text("Puerto UDP")
                             .font(egui::TextStyle::Monospace),
                     );
+                    port_response.widget_info(|| egui::WidgetInfo::labeled(
+                        egui::Role::TextInput,
+                        true,
+                        "Puerto OSC UDP",
+                    ));
                     if !self.online {
                         if ui
                             .add(
@@ -797,7 +812,13 @@ impl eframe::App for X32App {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Grupos de mute").strong().color(theme().accent_text));
                 for group in 1..=6 {
-                    if ui.add_enabled(self.online, egui::Button::new(RichText::new(format!("MG {group}")).color(if self.mute_groups[group - 1] { theme().on_accent } else { theme().text_main })).fill(if self.mute_groups[group - 1] { theme().meter_clip } else { theme().surface_alt })).on_hover_text(format!("Alternar el grupo de mute {group}")).clicked() {
+                    let group_button = ui.add_enabled(self.online, egui::Button::new(RichText::new(format!("MG {group}")).color(if self.mute_groups[group - 1] { theme().on_accent } else { theme().text_main })).fill(if self.mute_groups[group - 1] { theme().meter_clip } else { theme().surface_alt }));
+                    group_button.widget_info(|| egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        self.online,
+                        format!("Alternar grupo de silencio {group}"),
+                    ));
+                    if group_button.on_hover_text(format!("Alternar el grupo de mute {group}")).clicked() {
                         self.mute_groups[group - 1] = !self.mute_groups[group - 1];
                         let _ = self.commands.send(Command::Send(format!("/config/mute/{group}"), OscValue::Int(i32::from(self.mute_groups[group - 1]))));
                     }

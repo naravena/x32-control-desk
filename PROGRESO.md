@@ -15,7 +15,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 4 | Hecha | Ventanas flotantes de canal, gate, dinamica y EQ reutilizadas dentro del panel fijo derecho con pestañas; EQ de bus conserva su ventana propia. |
 | 5 | Hecha | Editar nombre y color de canales; presets completos pueden incluir nombre y color. |
 | 6 | Hecha | Buscar mesas por broadcast, guardar IP, detectar pérdida de respuesta, reconectar y mostrar modelo/firmware. |
-| 7 | Parcial | Activar AccessKit, etiquetas, foco y gestos EQ; falta validación con lector de pantalla Windows. |
+| 7 | Parcial | AccessKit, nombres accesibles para controles clave, foco visible y gestos EQ; falta validación con lector de pantalla Windows. |
 | 8 | Bloqueada | Monitor/Talkback sin rutas, valores y mapa de destinos suficientemente confirmados. |
 | 9 | Bloqueada | Escenas solo lectura sin formato de respuesta/escena actual confirmado. |
 | 10 | Bloqueada | GR y RTA sin decodificación de bloques empaquetados confirmada. |
@@ -65,7 +65,7 @@ Hecha. Última IP persistente; botón Buscar mesas usa broadcast UDP `255.255.25
 
 ### Fase 7 - accesibilidad
 
-Activada característica AccessKit de eframe 0.38. Nombres accesibles para fader, mute y solo personalizados; foco visible de 2 px; gráfica EQ con zona de selección de 44 px, rueda para Q y doble clic para ganancia 0 dB. Widgets egui usan el orden normal de Tab. Verificar con lector de pantalla y contraste del foco en Windows.
+Activada la característica `accesskit` de eframe 0.38 y confirmada con compilación release. Etiquetas explícitas para fader, mute, solo, EQ, mute groups y campos IP/UDP; los demás sliders, botones y campos conservan sus etiquetas visibles. El foco usa contorno de 2 px con color del tema. La zona de selección alrededor de cada punto EQ tiene 44 px de diámetro; rueda cambia Q y doble clic restablece ganancia a 0 dB. El orden Tab depende del orden de widgets de egui. `cargo build --release` termina sin errores ni warnings. Queda pendiente comprobar navegación y nombres con lector de pantalla en Windows y contrastes con inspección visual real.
 
 ### Fase 8 - Monitor/Talkback
 
