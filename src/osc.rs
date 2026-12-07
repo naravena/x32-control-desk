@@ -9,6 +9,13 @@ pub(crate) fn apply_strip_message(strip: &mut Strip, path: &str, value: &OscValu
             strip.name = name.trim().chars().take(12).collect();
         }
         true
+    } else if path == strip.color_path() {
+        if let OscValue::Int(color) = value {
+            if (0..=15).contains(color) {
+                strip.color = *color;
+            }
+        }
+        true
     } else if path == strip.fader_path() {
         if let OscValue::Float(level) = value {
             strip.fader = level.clamp(0.0, 1.0);
@@ -190,10 +197,10 @@ pub(crate) fn probe_mixer(host: &str, port: u16) -> Result<(), String> {
 }
 
 pub(crate) fn request_all_state(socket: &UdpSocket, mixer: SocketAddr) {
-    // La ruta separada config/color y su tipo OSC están por verificar; no consultarla.
     for strip in all_strips() {
         for path in [
             strip.name_path(),
+            strip.color_path(),
             strip.fader_path(),
             strip.on_path(),
         ] {

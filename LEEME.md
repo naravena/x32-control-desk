@@ -13,7 +13,7 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - Rack de FX 1-4: seleccion de fuente izquierda/derecha y parametros para Stereo Delay, Hall/Plate Reverb y Stereo Chorus. Los retornos se mezclan aparte en FX RETURNS; los slots 5-8 y otros algoritmos quedan pendientes.
 - Editor de canal visible desde la barra principal: trim digital, polaridad, panorama, gate, dinamica/compresor y asignaciones a 8 DCA y 6 mute groups.
 - Presets de partida para voz, coros, bombo, caja, bajo, guitarras y piano. Se aplican solo al canal elegido y nunca automaticamente; tambien puedes guardar presets propios para reutilizarlos. Ajusta cada preset escuchando la fuente en la mezcla.
-- Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; no incluyen la fuente, los envios ni el fader.
+- Presets locales de canal para guardar y recuperar EQ, HPF, trim, polaridad, panorama, gate, dinamica y grupos; opcionalmente incluyen nombre y color. No incluyen la fuente, los envios ni el fader.
 - Botones de activacion de los seis mute groups.
 - Interfaz con tema oscuro predeterminado, tema claro alternativo, bordes y roles semanticos. AccessKit habilitado; lector de pantalla y contraste aun pendientes de verificacion en Windows.
 - Navegacion por mezcla y salidas; barra inferior fija con conexion, solos activos y capa actual.

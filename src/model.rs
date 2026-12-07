@@ -246,6 +246,8 @@ pub(crate) struct ChannelPreset {
     pub(crate) name: String,
     pub(crate) eq: ChannelEq,
     pub(crate) processing: ChannelProcessing,
+    pub(crate) channel_name: Option<String>,
+    pub(crate) channel_color: Option<i32>,
 }
 
 #[derive(Clone, Copy)]
@@ -400,8 +402,6 @@ impl Strip {
         }
     }
 
-    // POR VERIFICAR: el protocolo describe color dentro de /config, no confirma esta subruta separada ni su tipo OSC.
-    #[allow(dead_code)]
     pub(crate) fn color_path(&self) -> String {
         match self.kind {
             StripKind::Input => format!("/ch/{:02}/config/color", self.number),

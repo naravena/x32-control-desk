@@ -246,7 +246,7 @@ pub(super) fn load_channel_presets() -> Vec<ChannelPreset> {
     let mut presets = Vec::new();
     for line in contents.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != 49 || fields[0].trim().is_empty() {
+        if !matches!(fields.len(), 49 | 51) || fields[0].trim().is_empty() {
             continue;
         }
         let mut eq = ChannelEq::new();
@@ -383,6 +383,8 @@ pub(super) fn load_channel_presets() -> Vec<ChannelPreset> {
             name: fields[0].to_owned(),
             eq,
             processing,
+            channel_name: (fields.len() == 51).then(|| fields[49].to_string()),
+            channel_color: fields.get(50).and_then(|color| color.parse::<i32>().ok()).filter(|color| (0..=15).contains(color)),
         });
     }
     presets
@@ -444,7 +446,7 @@ pub(super) fn save_channel_presets(presets: &[ChannelPreset]) {
             p.gate.release
         ));
         contents.push_str(&format!(
-            "\t{}\t{}\t{}\t{}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}\n",
+            "\t{}\t{}\t{}\t{}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
             u8::from(p.dynamics.on),
             p.dynamics.mode,
             p.dynamics.detector,
@@ -459,6 +461,11 @@ pub(super) fn save_channel_presets(presets: &[ChannelPreset]) {
             p.dynamics.mix,
             u8::from(p.dynamics.auto)
         ));
+        if let (Some(channel_name), Some(channel_color)) = (&preset.channel_name, preset.channel_color) {
+            let clean_channel_name = channel_name.replace(['\t', '\r', '\n'], " ").chars().take(12).collect::<String>();
+            contents.push_str(&format!("\t{}\t{}", clean_channel_name, channel_color.clamp(0, 15)));
+        }
+        contents.push('\n');
     }
     let _ = std::fs::write(path, contents);
 }

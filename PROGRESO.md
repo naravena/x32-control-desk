@@ -13,7 +13,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 2 | Hecha | Centralizar tema, añadir claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | Hecha | Añadir atajos, medidores con pico/clip y control global de solo. |
 | 4 | Hecha | Ventanas flotantes de canal, gate, dinamica y EQ reutilizadas dentro del panel fijo derecho con pestañas; EQ de bus conserva su ventana propia. |
-| 5 | Parcial | Editar nombre y usar color de canal solo con ruta/formato OSC verificado. |
+| 5 | Hecha | Editar nombre y color de canales; presets completos pueden incluir nombre y color. |
 | 6 | Parcial | Persistir IP, detectar desconexión y reconectar; descubrimiento y parser quedan pendientes. |
 | 7 | Parcial | Activar AccessKit, etiquetas, foco y gestos EQ; falta validación con lector de pantalla Windows. |
 | 8 | Bloqueada | Monitor/Talkback sin rutas, valores y mapa de destinos suficientemente confirmados. |
@@ -31,7 +31,7 @@ Referencia consultada: protocolo no oficial X32/M32 de Patrick-Gilles Maillot, h
 - `/showdump` y `/-show/showfile/scene/...`: candidatas para escenas; formato de respuesta, notas y escena activa por verificar. No se usan.
 - `/meters/16`: candidato para GR; índice/campo por canal y escala por verificar. No se suscribe para GR.
 - `/meters/15` y `/-prefs/rta/...`: candidatos para RTA/fuente; ruta, empaquetado y escala por verificar. No se usan.
-- `/ch/NN/config/color` y equivalentes: por verificar; la referencia muestra color como parte de `/ch/NN/config`, pero no confirma esta ruta separada ni el formato. No se consulta ni escribe.
+- `/ch/NN/config/color`, `/auxin/NN/config/color`, `/fxrtn/NN/config/color`, `/bus/NN/config/color`, `/dca/N/config/color`, `/mtx/NN/config/color`, `/main/st/config/color`, `/main/m/config/color`: documentadas en la referencia OSC no oficial de Patrick-Gilles Maillot como enum `Int` de 0 a 15; ya se consultan al conectar y solo se escriben al elegir color o aplicar un preset con identidad. Confirmar lectura/escritura en X32 Rack real.
 - El gesto Q del EQ reutiliza la ruta existente `/ch/NN/eq/N/q` o `/bus/NN/eq/N/q`; no se ha introducido una ruta OSC nueva.
 
 ## Registro por fase
@@ -57,7 +57,7 @@ Flechas para canal/fader, M, S, 1-9 y Esc; se ignoran atajos al editar texto. Me
 Hecha. Canal, Gate, Dinamica y EQ de canal comparten un panel lateral derecho con selector de canal, pestañas y boton Cerrar. El panel reserva espacio de layout; no tapa las tiras, y el scroll horizontal del mezclador sigue disponible en la ventana minima de 720x560. El contenido y las rutas OSC existentes se reutilizaron; no se añadieron comandos OSC. EQ de bus conserva su ventana independiente. `cargo build --release` termina correctamente. No se pudo comprobar el aspecto ni el flujo con ventana estrecha en esta sesion; revisar la distribucion del EQ y el cambio entre pestañas/canales.
 ### Fase 5 - identidad de canal
 
-Edición de nombre por doble clic, Enter confirma, Esc cancela y límite 12; elipsis y tooltip para modo compacto. Selector de color y color en presets no implementados hasta confirmar formato. Confirmar el nombre en la mesa real.
+Hecha. Edición de nombre por doble clic, Enter confirma, Esc cancela y límite 12; elipsis y tooltip para modo compacto. El selector ofrece los 16 valores de color y la UI lee/escribe el estado documentado. Los presets completos mantienen compatibilidad con el formato antiguo y, con la casilla "Incluir nombre y color", guardan también la identidad de canal. Al aplicar un preset, esos campos solo se escriben como parte del clic explícito en "Aplicar al canal". `cargo build --release` termina sin errores ni warnings. No probado en mesa real; verificar primero que leer no modifica nada y luego color/nombre con una tira no crítica.
 
 ### Fase 6 - conexión
 

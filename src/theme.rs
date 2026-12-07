@@ -122,10 +122,11 @@ pub(super) fn set_text_scale(scale: f32) { TEXT_SCALE.with(|current| current.set
 pub(super) fn x32_color_rgb(color: i32) -> Color32 { theme().channel_palette[color.rem_euclid(8) as usize] }
 
 pub(super) fn x32_color_tint(color: i32) -> Color32 {
-    if color.rem_euclid(16) % 8 == 0 { return theme().surface; }
+    if color.rem_euclid(8) == 0 && color.rem_euclid(16) < 8 { return theme().surface; }
     let foreground = x32_color_rgb(color);
     let background = theme().surface;
-    let blend = |component: u8, base: u8| ((component as u16 * 12 + base as u16 * 88) / 100) as u8;
+    let tint_percent = if color.rem_euclid(16) >= 8 { 28 } else { 12 };
+    let blend = |component: u8, base: u8| ((component as u16 * tint_percent + base as u16 * (100 - tint_percent)) / 100) as u8;
     Color32::from_rgb(blend(foreground.r(), background.r()), blend(foreground.g(), background.g()), blend(foreground.b(), background.b()))
 }
 

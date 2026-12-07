@@ -8,7 +8,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Trabajo offline | Parcial | Se pueden preparar controles de canal y guardar presets locales. Aun no hay editor offline completo de escenas con todos los parametros. |
 | Canales: mezcla | Implementado, sin verificar en mesa real | Fader con envio final al soltar, rueda y reset; mute, solo, medidor, envios a buses, panorama con reset y atajos de teclado. |
 | Canales: procesado | Implementado, sin verificar en mesa real | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ. El EQ incluye curva orientativa, puntos arrastrables, rueda para Q, doble clic para ganancia 0 dB y presets locales. |
-| Canales: identidad y fuente | Parcial, sin verificar en mesa real | Nombre editable por doble clic (maximo 12 caracteres). Color deshabilitado hasta verificar ruta/formato OSC; fuente de entrada no implementada. |
+| Canales: identidad y fuente | Implementado, sin verificar en mesa real | Nombre editable por doble clic (maximo 12 caracteres), selector de 16 colores X32 y presentación visual por tira. Fuente de entrada no implementada. |
 | Grupos | Parcial, sin verificar en mesa real | Asignacion a 8 DCA, seis mute groups con lectura/alternancia y boton global para quitar solos. Falta administrar grupos en una vista dedicada y verificarlo en Rack real. |
 | Buses y monitores | Parcial | 16 masters, envios desde canales y EQ de seis bandas en cada bus con curva visual y edicion directa de bandas. Falta dinamica del bus, modo mono/estereo, panorama y otras opciones de bus. |
 | Main y matrices | Parcial | Niveles y mute/solo de Main LR, Mono/C y matrices. Falta procesado detallado y asignacion completa de fuentes. |
@@ -16,7 +16,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Routing | Parcial | Ruteo de XLR, Aux Out y Ultranet P16. Falta routing completo de entradas, AES50, tarjeta USB/expansion, bancos y presets de routing. |
 | Talkback y monitor | Bloqueado | No hay controles. Rutas, formatos de nivel/latch, destinos y lectura inicial deben confirmarse antes de permitir cambios que puedan activar audio. |
 | Scenes, snippets y cue list | Bloqueado | No se implementa lectura ni escritura: los formatos de respuesta y escena actual no se han confirmado. No hay comandos de carga, guardado ni borrado. |
-| Libreria | Parcial | Presets EQ y presets locales de canal con EQ, gate, dinamica, trim, polaridad, panorama y grupos. No incluyen fuente, envios ni fader; tampoco FX o routing. |
+| Libreria | Parcial | Presets EQ y presets locales de canal con EQ, gate, dinamica, trim, polaridad, panorama y grupos; opcionalmente incluyen nombre y color. No incluyen fuente, envios ni fader; tampoco FX o routing. |
 | Medicion y RTA | Parcial | Medidores de nivel con pico retenido y CLIP. GR y RTA no implementados hasta confirmar indices, decodificacion y escalas de los bloques empaquetados. |
 | Grabador USB / interfaz DAW | No previsto por OSC | La app no transporta audio ni configura el controlador/driver multicanal USB. La grabacion depende de la mesa, la tarjeta y el DAW. |
 | Control DAW | Pendiente | Mackie Control/HUI y transporte no implementados. |
@@ -42,4 +42,4 @@ La fase 0 separa la aplicacion en modulos. Las fases 1-3 y 7 estan implementadas
 
 La compilacion release termina correctamente. No se ha conectado ni probado esta version en una X32 Rack real: las funciones marcadas «sin verificar en mesa real» requieren una comprobacion antes de usarlas en directo.
 
-En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El color de canal sigue deshabilitado hasta verificar el formato OSC.
+En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El selector de color usa las rutas y valores documentados en la referencia OSC; falta probarlo con una X32 Rack real.

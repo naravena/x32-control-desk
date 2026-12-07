@@ -1,5 +1,13 @@
 use super::*;
 
+fn x32_color_label(color: i32) -> &'static str {
+    [
+        "Sin color", "Rojo", "Verde", "Amarillo", "Azul", "Magenta", "Cian", "Blanco",
+        "Sin color inv.", "Rojo inv.", "Verde inv.", "Amarillo inv.", "Azul inv.",
+        "Magenta inv.", "Cian inv.", "Blanco inv.",
+    ][color.clamp(0, 15) as usize]
+}
+
 impl X32App {
     pub(super) fn channel_strip(&mut self, ui: &mut egui::Ui, index: usize, send_mode: bool, available_height: f32) {
         let settings = self.settings;
@@ -50,6 +58,7 @@ impl X32App {
             .min(available_fader_width)
             .max(16.0);
         let fader_path = channel.fader_path();
+        let color_path = channel.color_path();
         let on_path = channel.on_path();
         let solo_path = channel.solo_path();
         let channel_kind = channel.kind;
@@ -61,7 +70,10 @@ impl X32App {
         let mut request_rename = false;
         let mut select_channel = false;
         let mut card = glass_frame(14, x32_color_tint(channel_color));
-        if self.selected_strip == index && !send_mode { card = card.stroke(Stroke::new(2.0, theme().selection)); }
+        if self.selected_strip == index && !send_mode {
+            let selection_color = if channel_color.rem_euclid(8) == 0 { theme().selection } else { x32_color_rgb(channel_color) };
+            card = card.stroke(Stroke::new(2.0, selection_color));
+        }
         let command_sender = self.commands.clone();
         card.show(ui, |ui| {
             ui.set_min_width(strip_width);
@@ -111,10 +123,21 @@ impl X32App {
                 if title_response.double_clicked() && !send_mode { request_rename = true; }
                 if !send_mode {
                     ui.add_space(4.0);
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.button("Color (por verificar)")
-                            .on_hover_text("La documentación confirma color en /ch/NN/config, pero no confirma esta ruta separada ni el formato OSC. El control queda deshabilitado.");
-                    });
+                    let mut selected_color = channel.color.clamp(0, 15);
+                    egui::ComboBox::from_id_salt(("channel_color", channel_kind as u8, channel_number))
+                        .width((strip_width - 20.0).max(64.0))
+                        .selected_text(format!("Color: {}", x32_color_label(selected_color)))
+                        .show_ui(ui, |ui| {
+                            for color in 0..=15 {
+                                ui.selectable_value(&mut selected_color, color, x32_color_label(color));
+                            }
+                        });
+                    if selected_color != channel.color {
+                        channel.color = selected_color;
+                        if connected {
+                            let _ = command_sender.send(Command::Send(color_path.clone(), OscValue::Int(selected_color)));
+                        }
+                    }
                 }
                 if show_eq_button {
                     ui.add_space(6.0);

@@ -383,6 +383,10 @@ impl X32App {
             return;
         };
         let channel_number = channel.number;
+        let channel_name = channel.name.clone();
+        let channel_color = channel.color;
+        let channel_name_path = channel.name_path();
+        let channel_color_path = channel.color_path();
         let connected = self.online;
         let commands = self.commands.clone();
         let presets = self.eq_presets.clone();
@@ -572,15 +576,39 @@ impl X32App {
                                         let _ = commands.send(Command::Send(path, value));
                                     }
                                 }
+                                if let Some(name) = &preset.channel_name {
+                                    self.strips[channel_index].name = name.clone();
+                                    if connected {
+                                        let _ = commands.send(Command::Send(channel_name_path.clone(), OscValue::String(name.clone())));
+                                    }
+                                }
+                                if let Some(color) = preset.channel_color {
+                                    self.strips[channel_index].color = color.clamp(0, 15);
+                                    if connected {
+                                        let _ = commands.send(Command::Send(channel_color_path.clone(), OscValue::Int(color.clamp(0, 15))));
+                                    }
+                                }
                             }
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.new_channel_preset_name).hint_text("Nombre para guardar el canal").desired_width(255.0));
+                        ui.checkbox(&mut self.include_channel_identity_in_preset, "Incluir nombre y color");
                         if ui.add_enabled(!self.new_channel_preset_name.trim().is_empty(), egui::Button::new("Guardar canal completo")).clicked() {
                             let name = self.new_channel_preset_name.trim().to_owned();
                             if !name.is_empty() {
-                                self.channel_presets.push(ChannelPreset { name, eq: eq.clone(), processing: *processing });
+                                let (preset_channel_name, preset_channel_color) = if self.include_channel_identity_in_preset {
+                                    (Some(channel_name.clone()), Some(channel_color.clamp(0, 15)))
+                                } else {
+                                    (None, None)
+                                };
+                                self.channel_presets.push(ChannelPreset {
+                                    name,
+                                    eq: eq.clone(),
+                                    processing: *processing,
+                                    channel_name: preset_channel_name,
+                                    channel_color: preset_channel_color,
+                                });
                                 self.selected_channel_preset = self.channel_presets.len() - 1;
                                 save_channel_presets(&self.channel_presets);
                                 self.new_channel_preset_name.clear();
