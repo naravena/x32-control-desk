@@ -37,7 +37,7 @@ impl X32App {
         let connected = self.online;
         let compact = strip_width < 68.0;
         let button_height = settings.button_height.clamp(40.0, 72.0);
-        let max_height = (available_height - button_height * 2.0 - 240.0).max(24.0);
+        let max_height = (available_height - button_height * 2.0 - 150.0).max(24.0);
         let meter_height = settings.fader_height.min(max_height).min(360.0);
         // egui computes a circular slider handle as 0.8 × widget width.
         // Widen the slider widget to reach the requested handle diameter while
@@ -418,3 +418,4 @@ impl X32App {
         }
     }
 }
+

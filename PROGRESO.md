@@ -7,7 +7,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | Fase | Estado | Plan |
 |---|---|---|
 | 0 | hecha | Completar la separación sin cambios funcionales: OSC, red, modelos, ajustes, tema y vistas UI. |
-| 1 | pendiente | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
+| 1 | hecha | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
 | 2 | pendiente | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | pendiente | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
 | 4 | pendiente | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
@@ -34,4 +34,12 @@ Fuente de referencia: documentación no oficial del protocolo OSC X32/M32 de Pat
 
 ## Validación de hardware pendiente
 No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión. Las consultas de estado y cualquier control que dependa de la semántica real de firmware se indicarán por fase; usuario debe verificar en la X32 Rack real `192.168.1.113` antes de usarlo en directo.
+
+
+
+### Fase 1 completada
+- El fader ya enviaba cambios limitados durante el arrastre y el valor final al soltar; doble clic restablece el valor de 0 dB de la escala existente. Revisado y conservado.
+- Los mute groups ya alternaban en la interfaz; ahora se solicitan sus estados al conectar y siguen sincronizándose por respuesta /config/mute/N (documentada; lectura pendiente de probar en la Rack).
+- MUTE ya se mostraba con etiqueta constante y rojo al silenciar; conservado. La reserva fija de espacio de la tira se redujo para que el fader use más altura disponible; la cabecera continúa siendo el único scroll vertical del mezclador.
+- No se conectó a la mesa real. Verificar: estado inicial de MG 1–6, alternancia de cada grupo, que el fader termina exactamente en el valor soltado y que ninguna tira requiere scroll vertical.
 

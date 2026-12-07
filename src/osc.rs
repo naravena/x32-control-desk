@@ -211,6 +211,9 @@ pub(crate) fn request_all_state(socket: &UdpSocket, mixer: SocketAddr) {
         }
         thread::sleep(Duration::from_millis(2));
     }
+    for group in 1..=6 {
+        send_packet(socket, mixer, &format!("/config/mute/{group}"), None);
+    }
     for route in all_routes() {
         for path in [route.source_path(), route.tap_path(), route.invert_path()] {
             send_packet(socket, mixer, &path, None);
@@ -870,4 +873,6 @@ pub(crate) fn eq_band_type_name(kind: i32) -> &'static str {
         _ => "Parametrico",
     }
 }
+
+
 
