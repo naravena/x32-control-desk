@@ -13,11 +13,20 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 4 | bloqueada | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
 | 5 | bloqueada | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
 | 6 | bloqueada | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
-| 7 | pendiente | Activar AccessKit disponible, etiquetar controles y mejorar foco/medidores/interacción EQ. |
+| 7 | hecha parcialmente | Activar AccessKit, etiquetas accesibles, foco visible e interacción EQ por rueda/doble clic; revisar con lector de pantalla. |
 | 8 | pendiente | Añadir monitor/talkback solo donde rutas y formatos estén confirmados; bloquear controles dudosos. |
 | 9 | pendiente | Leer escenas en modo solo lectura; no enviar comandos de carga/guardado/borrado. |
 | 10 | pendiente | Decodificar GR solo con bloque confirmado; RTA queda deshabilitado si no se verifica su payload. |
 | 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
+
+## Registro de ejecución
+
+### Fase 7 hecha parcialmente
+- Activada la característica `accesskit` de eframe 0.38, confirmada en el manifiesto local del crate. El `cargo build --release` termina correctamente.
+- Fader, mute y solo personalizados reciben nombres accesibles completos; el gráfico EQ se anuncia como panel. Los widgets egui nativos conservan sus etiquetas visibles como etiquetas accesibles.
+- El estado de foco de teclado usa un contorno de 2 px con el color de texto sobre acento. El recorrido Tab sigue el orden normal de creación de egui; no se ha añadido una reordenación manual.
+- El EQ selecciona puntos con radio de 22 px (44 px de diámetro), permite cambiar Q con la rueda y restablece la ganancia a 0 dB con doble clic. Estas acciones envían únicamente los parámetros ya usados por el editor EQ, tras interacción directa del usuario.
+- Estado/medidor conserva texto y escala, además de color; CLIP aparece escrito y se reconoce con clic. No se conectó a la mesa. Verificar con lector de pantalla Windows, recorrido Tab, contraste del foco en ambos temas, rueda/doble clic del EQ y persistencia de ajustes.
 
 ## Rutas OSC nuevas previstas y fuente
 Fuente de referencia: documentación no oficial del protocolo OSC X32/M32 de Patrick-Gilles Maillot, repositorio del autor https://github.com/pmaillot/X32-Behringer y su documento de protocolo enlazado desde allí. Las rutas marcadas “por verificar” no se activarán hasta comprobar ruta, tipos y semántica.

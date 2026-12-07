@@ -184,6 +184,11 @@ impl X32App {
                         ui.make_persistent_id(("channel_fader", last_index)),
                         egui::Sense::click_and_drag(),
                     );
+                    fader_response.widget_info(|| egui::WidgetInfo::slider(
+                        connected,
+                        f64::from(channel.fader),
+                        format!("Fader canal {} {}", channel_number, name),
+                    ));
                     fader_finished = fader_response.drag_stopped()
                         || fader_response.clicked()
                         || fader_response.double_clicked();
@@ -291,7 +296,7 @@ impl X32App {
                 } else {
                     theme().text_main
                 };
-                if ui
+                let mute_response = ui
                     .add_enabled(
                         connected,
                         egui::Button::new(
@@ -308,9 +313,14 @@ impl X32App {
                         format!("Activar o desactivar el envío al bus {send_bus:02}")
                     } else {
                         "Silenciar o activar este canal".into()
-                    })
-                    .clicked()
-                {
+                    });
+                mute_response.widget_info(|| egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    connected,
+                    if send_mode { format!("Envío canal {} al bus {send_bus:02}", channel_number) }
+                    else { format!("Silenciar canal {} {}", channel_number, name) },
+                ));
+                if mute_response.clicked() {
                     channel.on = !channel.on;
                     let _ = command_sender.send(Command::Send(
                         on_path.clone(),
@@ -323,7 +333,7 @@ impl X32App {
                     theme().neutral
                 };
                 if let Some(solo_path) = solo_path {
-                    if ui
+                    let solo_response = ui
                         .add_enabled(
                             connected,
                             egui::Button::new(
@@ -336,9 +346,13 @@ impl X32App {
                             .corner_radius(7)
                             .min_size(Vec2::new(strip_width - 20.0, button_height)),
                         )
-                        .on_hover_text("Activar o quitar solo en este canal")
-                        .clicked()
-                    {
+                        .on_hover_text("Activar o quitar solo en este canal");
+                    solo_response.widget_info(|| egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        connected,
+                        format!("Solo canal {} {}", channel_number, name),
+                    ));
+                    if solo_response.clicked() {
                         channel.solo = !channel.solo;
                         let _ = command_sender.send(Command::Send(
                             solo_path,

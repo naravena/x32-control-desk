@@ -5,6 +5,8 @@ use eframe::egui::{self, Align2, Stroke, Vec2};
 #[derive(Clone, Copy)]
 pub(super) enum EqGraphEdit {
     Band { index: usize, frequency: f32, gain: f32 },
+    BandGainReset { index: usize },
+    BandQ { index: usize, q: f32 },
     Hpf { frequency: f32 },
 }
 
@@ -58,6 +60,11 @@ pub(super) fn draw_eq_graph(
         Vec2::new(width, 258.0),
         egui::Sense::click_and_drag(),
     );
+    response.widget_info(|| egui::WidgetInfo::labeled(
+        egui::Role::Pane,
+        enabled,
+        "Gráfico del ecualizador. Selecciona una banda; arrastra para ajustar frecuencia y ganancia.",
+    ));
     let painter = ui.painter_at(outer);
     painter.rect_filled(outer, 9.0, theme().eq_background);
     let plot = egui::Rect::from_min_max(
@@ -136,7 +143,13 @@ pub(super) fn draw_eq_graph(
             .min_by(|a, b| a.1.total_cmp(&b.1));
         let hpf_node = hpf.map(|cutoff| (egui::pos2(eq_x(cutoff, plot), eq_y(0.0, plot)), 0.0_f32));
         let nearest_hpf = hpf_node.map(|(center, _)| center.distance(pointer));
-        if response.clicked() || response.dragged() {
+        if response.double_clicked() {
+            if let Some((index, distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
+                let _ = distance;
+                selected = Some(index);
+                edit = Some(EqGraphEdit::BandGainReset { index });
+            }
+        } else if response.clicked() || response.dragged() {
             if let Some((index, _distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
                 selected = Some(index);
                 if response.dragged() {
@@ -152,7 +165,17 @@ pub(super) fn draw_eq_graph(
                 }
             }
         }
-        response.on_hover_text("Arrastra los puntos: horizontal = frecuencia; vertical = ganancia. Usa los controles numéricos para un ajuste preciso.");
+        let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
+        if scroll_y.abs() > f32::EPSILON {
+            if let Some((index, distance)) = nearest_band.filter(|(_, distance)| *distance <= 22.0) {
+                let band = &bands[index];
+                let q = (eq_q_from_raw(band.q) * if scroll_y > 0.0 { 1.1 } else { 1.0 / 1.1 }).clamp(0.3, 10.0);
+                edit = Some(EqGraphEdit::BandQ { index, q });
+                selected = Some(index);
+                let _ = distance;
+            }
+        }
+        response.on_hover_text("Arrastra los puntos: horizontal = frecuencia; vertical = ganancia. Rueda = Q; doble clic = ganancia 0 dB. Los controles numéricos permiten ajuste preciso.");
     }
     (edit, selected)
 }

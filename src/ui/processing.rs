@@ -36,16 +36,33 @@ impl X32App {
                 ui.label(RichText::new("CURVA ESTIMADA · arrastra los puntos para ajustar").size(text_size(13.0)).strong().color(theme().accent_text));
                 let (edit, selected) = draw_eq_graph(ui, &state.bands, None, selected_band, state.on);
                 if let Some(selected) = selected { selected_band = selected; }
-                if let Some(EqGraphEdit::Band { index, frequency, gain }) = edit {
-                    if let Some(band) = state.bands.get_mut(index) {
-                        band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
-                        band.gain = eq_gain_to_raw(gain);
-                        selected_band = index;
-                        if connected {
-                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
-                            let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                match edit {
+                    Some(EqGraphEdit::Band { index, frequency, gain }) => {
+                        if let Some(band) = state.bands.get_mut(index) {
+                            band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
+                            band.gain = eq_gain_to_raw(gain);
+                            selected_band = index;
+                            if connected {
+                                let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
+                                let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
+                            }
                         }
                     }
+                    Some(EqGraphEdit::BandGainReset { index }) => {
+                        if let Some(band) = state.bands.get_mut(index) {
+                            band.gain = eq_gain_to_raw(0.0);
+                            selected_band = index;
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain))); }
+                        }
+                    }
+                    Some(EqGraphEdit::BandQ { index, q }) => {
+                        if let Some(band) = state.bands.get_mut(index) {
+                            band.q = eq_q_to_raw(q);
+                            selected_band = index;
+                            if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/q", index + 1), OscValue::Float(band.q))); }
+                        }
+                    }
+                    _ => {}
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Selecciona banda").strong());
@@ -393,6 +410,20 @@ impl X32App {
                                 let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/f", index + 1), OscValue::Float(band.frequency)));
                                 let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain)));
                             }
+                        }
+                    }
+                    Some(EqGraphEdit::BandGainReset { index }) => {
+                        if let Some(band) = eq.bands.get_mut(index) {
+                            band.gain = eq_gain_to_raw(0.0);
+                            selected_band = index;
+                            if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/g", index + 1), OscValue::Float(band.gain))); }
+                        }
+                    }
+                    Some(EqGraphEdit::BandQ { index, q }) => {
+                        if let Some(band) = eq.bands.get_mut(index) {
+                            band.q = eq_q_to_raw(q);
+                            selected_band = index;
+                            if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", index + 1), OscValue::Float(band.q))); }
                         }
                     }
                     Some(EqGraphEdit::Hpf { frequency }) => {

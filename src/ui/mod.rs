@@ -475,7 +475,9 @@ impl eframe::App for X32App {
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.2, theme().accent);
         visuals.widgets.active.bg_fill = theme().accent;
         visuals.widgets.active.fg_stroke = Stroke::new(1.6, theme().on_accent);
-        visuals.widgets.active.bg_stroke = Stroke::new(1.2, theme().accent_hover);
+        // egui representa el foco de teclado como estado activo: un contorno
+        // de 2 px con contraste alto lo hace visible también sin ratón.
+        visuals.widgets.active.bg_stroke = Stroke::new(2.0, theme().on_accent);
         visuals.widgets.open.bg_fill = theme().accent_soft;
         visuals.widgets.open.fg_stroke = Stroke::new(1.5, theme().accent_hover);
         visuals.selection.bg_fill = theme().selection;
