@@ -15,7 +15,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 6 | bloqueada | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
 | 7 | hecha parcialmente | Activar AccessKit, etiquetas accesibles, foco visible e interacción EQ por rueda/doble clic; revisar con lector de pantalla. |
 | 8 | bloqueada | No se añadieron controles de Monitor/Talkback: faltan formatos de valores y mapa de destinos confirmados para la Rack. |
-| 9 | pendiente | Leer escenas en modo solo lectura; no enviar comandos de carga/guardado/borrado. |
+| 9 | bloqueada | No se añadió lectura de escenas: falta confirmar el formato de respuesta y cómo identificar la escena actual sin comandos de escritura. |
 | 10 | pendiente | Decodificar GR solo con bloque confirmado; RTA queda deshabilitado si no se verifica su payload. |
 | 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
 
@@ -95,3 +95,6 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 ### Fase 8 bloqueada
 - No se añadieron botones ni sliders de Monitor/Talkback. Aunque la referencia lista rutas de talkback y solo, no se verificó en esta sesión el formato de latch, niveles, destinos por bus ni lectura inicial de la X32 Rack. Un control de mantener pulsado requiere confirmar también que el comando de liberación llega de forma fiable.
 - No se envió OSC ni se cambió la mezcla. Verificar con documentación de protocolo/mesa real los tipos, rangos, rutas de destino y comportamiento de liberación antes de implementar esta pestaña.
+### Fase 9 bloqueada
+- No se suscribió ni se consultó `/showdump` o rutas `/-show/...`: sus formatos de respuesta y semántica para número, nombre, notas y escena actual no quedaron verificados. No se añadieron comandos de carga, guardado ni borrado.
+- No se envió OSC ni se cambió la mesa. Verificar el formato de volcado de escenas y la consulta de escena activa contra la referencia/firmware antes de implementar el visor.
