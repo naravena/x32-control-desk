@@ -19,7 +19,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 8 | Parcial | Monitor y parámetros de configuración Talkback confirmados; activación momentánea y destinos por bus siguen bloqueados. |
 | 9 | Parcial | Listar y navegar escenas con `/showdump`; la escena activa no se puede afirmar porque la mesa solo documenta el índice resaltado. |
 | 10 | Hecha | Barras GR de canales/buses/Main y RTA de 100 bandas con decodificación documentada; falta validar en mesa real. |
-| 11 | Parcial | Roles semánticos, contraste de colores de canal, transiciones, barra fija, resalte externo y rueda en controles principales; falta extender la rueda a todos los controles numéricos. |
+| 11 | Hecha | Roles semánticos, contraste de color de canal, transiciones, barra fija, resaltado de cambios externos y rueda con pasos Shift/Ctrl en todos los sliders numéricos. |
 
 ## Rutas nuevas previstas y fuente
 
@@ -87,9 +87,9 @@ Hecha. Se muestran dos barras GR (gate y compresor) en las tiras de canales; bus
 
 ### Fase 11 - interacción y presentación
 
-Parcial. Theme mantiene roles semánticos danger/warning/success/selection/neutral. El oscuro usa tres superficies, bordes de 1 px y sin sombras; el color de canal se usa en nombre, curva y puntos del EQ con texto ajustado para contraste. La barra inferior fija informa conexión, solos y capa. Mute, solo, selección y capas tienen transición de 120 ms, instantánea con Reducir animaciones. Fader y panorama admiten rueda (Shift fino, Ctrl grande); frecuencia, ganancia, HPF y Q del EQ también, con doble clic para los resets pedidos. El fader y EQ muestran el valor junto al puntero al arrastrar.
+Hecha. Theme mantiene roles semánticos danger/warning/success/selection/neutral. El oscuro usa tres superficies, bordes de 1 px y sin sombras; el color de canal se usa en nombre, curva y puntos del EQ con texto ajustado para contraste. La barra inferior fija informa conexión, solos y capa. Mute, solo, selección y capas tienen transición de 120 ms, instantánea con Reducir animaciones. Todos los sliders numéricos admiten rueda; Shift usa pasos finos y Ctrl pasos amplios. Incluye niveles y parámetros de fader, panorama, preamp digital, Gate, Dinámica, EQ de canal/bus, FX, monitor/Talkback y ajustes visuales. Los controles logarítmicos ajustan por factor. Doble clic restablece fader, panorama y ganancia de banda EQ según la fase.
 
-Se añadió resaltado breve azul de fader, mute, solo y banda EQ cuando cambia un valor desde la mesa. La red etiqueta como eco local los mensajes que coinciden por ruta/valor con una escritura enviada en los últimos 750 ms y suprime los cambios externos durante sincronización inicial y resincronización periódica. Es una heurística: sin confirmación de protocolo/hardware, una respuesta cuantizada o retrasada podría resaltarse como externa o una modificación física coincidente podría confundirse con un eco. La rueda aún no cubre todos los controles numéricos de Gate, Dinámica, Monitor, salidas y routing; la fase queda parcial. `cargo build --release` termina sin errores ni warnings nuevos.
+Se añadió resaltado breve azul de fader, mute, solo y banda EQ cuando cambia un valor desde la mesa. La red etiqueta como eco local los mensajes que coinciden por ruta/valor con una escritura enviada en los últimos 750 ms y suprime los cambios externos durante sincronización inicial y resincronización periódica. Es una heurística: sin confirmación de protocolo/hardware, una respuesta cuantizada o retrasada podría resaltarse como externa o una modificación física coincidente podría confundirse con un eco. El ajuste por rueda solo funciona al pasar el puntero por un control habilitado y las escrituras conservan la lógica de cambio explícito existente. `cargo build --release` termina sin errores ni warnings nuevos.
 
 No probado en X32 Rack real: validar colores y fuente, comportamiento visual de transiciones/cambios externos, que las escrituras locales no generen falsos resaltados y que las operaciones físicas se reflejen en el control correcto.
 

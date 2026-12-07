@@ -105,7 +105,9 @@ impl X32App {
                             for (index, spec) in STEREO_DELAY_PARAMS.iter().enumerate() {
                                 let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
                                 let suffix = if spec.label.contains("Corte") { " Hz" } else if spec.label == "Tiempo" { " ms" } else if spec.label == "Mezcla" || spec.label.starts_with("Feedback") || spec.label == "Offset L/R" { " %" } else { "" };
-                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                let response = columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label));
+                                let wheel_changed = wheel_adjust_numeric(&columns[index % 2], &response, &mut value, spec.minimum, spec.maximum, ((spec.maximum - spec.minimum) / 100.0).max(0.001), spec.logarithmic);
+                                if response.changed() || wheel_changed {
                                     slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
                                     slot.parameter_int[spec.index] = false;
                                     if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }
@@ -122,7 +124,9 @@ impl X32App {
                             for (index, spec) in specs.iter().enumerate() {
                                 let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
                                 let suffix = if spec.label.contains("Corte") || spec.label == "Damping" { " Hz" } else if spec.label == "Pre-delay" { " ms" } else if spec.label == "Decay" { " s" } else if spec.label == "Nivel" { " dB" } else { "" };
-                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                let response = columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label));
+                                let wheel_changed = wheel_adjust_numeric(&columns[index % 2], &response, &mut value, spec.minimum, spec.maximum, ((spec.maximum - spec.minimum) / 100.0).max(0.001), spec.logarithmic);
+                                if response.changed() || wheel_changed {
                                     slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
                                     slot.parameter_int[spec.index] = false;
                                     if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }
@@ -138,7 +142,9 @@ impl X32App {
                             for (index, spec) in STEREO_CHORUS_PARAMS.iter().enumerate() {
                                 let mut value = fx_float_from_raw(slot.parameters[spec.index], *spec);
                                 let suffix = if spec.label.contains("Corte") { " Hz" } else if spec.label.starts_with("Delay") { " ms" } else if spec.label == "Velocidad" { " Hz" } else if spec.label.contains("Profundidad") || spec.label == "Mezcla" || spec.label == "Anchura" { " %" } else if spec.label == "Fase" { "°" } else { "" };
-                                if columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label)).changed() {
+                                let response = columns[index % 2].add(egui::Slider::new(&mut value, spec.minimum..=spec.maximum).logarithmic(spec.logarithmic).suffix(suffix).text(spec.label));
+                                let wheel_changed = wheel_adjust_numeric(&columns[index % 2], &response, &mut value, spec.minimum, spec.maximum, ((spec.maximum - spec.minimum) / 100.0).max(0.001), spec.logarithmic);
+                                if response.changed() || wheel_changed {
                                     slot.parameters[spec.index] = fx_float_to_raw(value, *spec);
                                     slot.parameter_int[spec.index] = false;
                                     if connected { let _ = commands.send(Command::Send(format!("/fx/{slot_number:02}/par/{:02}", spec.index + 1), OscValue::Float(slot.parameters[spec.index]))); }

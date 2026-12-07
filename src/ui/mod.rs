@@ -119,7 +119,7 @@ fn wheel_adjust_numeric(
     step: f32,
     logarithmic: bool,
 ) -> bool {
-    if !response.hovered() { return false; }
+    if !ui.is_enabled() || !response.hovered() { return false; }
     let (wheel, modifiers) = ui.input(|input| {
         let wheel = input.raw.events.iter().filter_map(|event| {
             if let egui::Event::MouseWheel { delta, .. } = event { Some(delta.y) } else { None }
@@ -628,7 +628,8 @@ impl X32App {
                 self.online && self.monitor_state.level_seen,
                 egui::Slider::new(&mut level_db, -90.0..=10.0).step_by(0.5).suffix(" dB").text("Nivel de monitor"),
             );
-            if level_response.changed() {
+            let level_wheel_changed = wheel_adjust_numeric(ui, &level_response, &mut level_db, -90.0, 10.0, 0.5, false);
+            if level_response.changed() || level_wheel_changed {
                 self.monitor_state.level = level_raw_from_db(level_db);
                 let _ = self.commands.send(Command::Send("/config/solo/level".into(), OscValue::Float(self.monitor_state.level)));
             }
@@ -658,7 +659,8 @@ impl X32App {
                     self.online && state.level_seen,
                     egui::Slider::new(&mut level_db, -90.0..=10.0).step_by(0.5).suffix(" dB").text(format!("Nivel Talkback {letter}")),
                 );
-                if level_response.changed() {
+                let level_wheel_changed = wheel_adjust_numeric(ui, &level_response, &mut level_db, -90.0, 10.0, 0.5, false);
+                if level_response.changed() || level_wheel_changed {
                     state.level = level_raw_from_db(level_db);
                     let _ = self.commands.send(Command::Send(format!("/config/talk/{letter}/level"), OscValue::Float(state.level)));
                 }
@@ -1277,14 +1279,21 @@ impl eframe::App for X32App {
                         ui.selectable_value(&mut self.settings.dark_theme, false, "Claro");
                     });
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
-                        ui.add(egui::Slider::new(&mut self.settings.text_scale, 0.85..=1.5).step_by(0.05).text("Tamaño de texto").suffix("×"));
-                        ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
-                        ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
-                        ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 20.0..=64.0).text("Pomo del fader").suffix(" px"))
-                            .on_hover_text("Ajusta el diámetro del pomo; la pista gana el ancho necesario automáticamente.");
-                        ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
-                        ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
+                        let response = ui.add(egui::Slider::new(&mut self.settings.ui_scale, 0.8..=1.5).step_by(0.05).text("Escala de interfaz").suffix("×"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.ui_scale, 0.8, 1.5, 0.05, false);
+                        let response = ui.add(egui::Slider::new(&mut self.settings.text_scale, 0.85..=1.5).step_by(0.05).text("Tamaño de texto").suffix("×"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.text_scale, 0.85, 1.5, 0.05, false);
+                        let response = ui.add(egui::Slider::new(&mut self.settings.button_height, 40.0..=72.0).text("Botones (alto)").suffix(" px"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.button_height, 40.0, 72.0, 1.0, false);
+                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_width, 16.0..=48.0).text("Fader (ancho)").suffix(" px"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_width, 16.0, 48.0, 1.0, false);
+                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_knob_diameter, 20.0..=64.0).text("Pomo del fader").suffix(" px"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_knob_diameter, 20.0, 64.0, 1.0, false);
+                        response.on_hover_text("Ajusta el diámetro del pomo; la pista gana el ancho necesario automáticamente.");
+                        let response = ui.add(egui::Slider::new(&mut self.settings.fader_height, 150.0..=360.0).text("Fader (alto)").suffix(" px"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.fader_height, 150.0, 360.0, 2.0, false);
+                        let response = ui.add(egui::Slider::new(&mut self.settings.channel_width, 60.0..=120.0).text("Pista (ancho)").suffix(" px"));
+                        let _ = wheel_adjust_numeric(ui, &response, &mut self.settings.channel_width, 60.0, 120.0, 1.0, false);
                     });
                     if (before.ui_scale - self.settings.ui_scale).abs() > 0.01
                         || before.dark_theme != self.settings.dark_theme

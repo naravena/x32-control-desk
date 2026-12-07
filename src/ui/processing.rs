@@ -179,18 +179,24 @@ impl X32App {
                     });
                     ui.columns(2, |columns| {
                         let mut frequency = eq_frequency_from_raw(band.frequency, 20.0, 20_000.0);
-                        if columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia")).changed() {
+                        let response = columns[0].add(egui::Slider::new(&mut frequency, 20.0..=20_000.0).logarithmic(true).suffix(" Hz").text("Frecuencia"));
+                        let wheel_changed = wheel_adjust_numeric(&columns[0], &response, &mut frequency, 20.0, 20_000.0, 1.0, true);
+                        if response.changed() || wheel_changed {
                             band.frequency = eq_frequency_to_raw(frequency, 20.0, 20_000.0);
                             if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/f", selected_band + 1), OscValue::Float(band.frequency))); }
                         }
                         let mut gain = eq_gain_from_raw(band.gain);
-                        if columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia")).changed() {
+                        let response = columns[1].add(egui::Slider::new(&mut gain, -15.0..=15.0).step_by(0.25).suffix(" dB").text("Ganancia"));
+                        let wheel_changed = wheel_adjust_numeric(&columns[1], &response, &mut gain, -15.0, 15.0, 0.25, false);
+                        if response.changed() || wheel_changed {
                             band.gain = eq_gain_to_raw(gain);
                             if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/g", selected_band + 1), OscValue::Float(band.gain))); }
                         }
                     });
                     let mut q = eq_q_from_raw(band.q);
-                    if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                    let response = ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura"));
+                    let wheel_changed = wheel_adjust_numeric(ui, &response, &mut q, 0.3, 10.0, 0.1, true);
+                    if response.changed() || wheel_changed {
                         band.q = eq_q_to_raw(q);
                         if connected { let _ = commands.send(Command::Send(format!("/bus/{bus_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q))); }
                     }
@@ -215,8 +221,9 @@ impl X32App {
             ui.label("Trim digital (solo tiene efecto en fuentes digitales)");
             let mut trim = linear_from_raw(process.trim, -18.0, 18.0);
             let old_trim = trim;
-            ui.add(egui::Slider::new(&mut trim, -18.0..=18.0).step_by(0.25).suffix(" dB").text("Trim"));
-            if (trim - old_trim).abs() > 0.001 {
+            let trim_response = ui.add(egui::Slider::new(&mut trim, -18.0..=18.0).step_by(0.25).suffix(" dB").text("Trim"));
+            let trim_wheel_changed = wheel_adjust_numeric(ui, &trim_response, &mut trim, -18.0, 18.0, 0.25, false);
+            if trim_wheel_changed || (trim - old_trim).abs() > 0.001 {
                 process.trim = linear_to_raw(trim, -18.0, 18.0);
                 if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/preamp/trim"), OscValue::Float(process.trim))); }
             }
@@ -287,24 +294,29 @@ impl X32App {
 
             let mut threshold = linear_from_raw(gate.threshold, -80.0, 0.0);
             let old = threshold;
-            ui.add(egui::Slider::new(&mut threshold, -80.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
-            if (threshold - old).abs() > 0.001 { gate.threshold = linear_to_raw(threshold, -80.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/thr"), OscValue::Float(gate.threshold))); } }
+            let response = ui.add(egui::Slider::new(&mut threshold, -80.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut threshold, -80.0, 0.0, 0.5, false);
+            if wheel_changed || (threshold - old).abs() > 0.001 { gate.threshold = linear_to_raw(threshold, -80.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/thr"), OscValue::Float(gate.threshold))); } }
 
             let mut range = linear_from_raw(gate.range, 3.0, 60.0); let old = range;
-            ui.add(egui::Slider::new(&mut range, 3.0..=60.0).suffix(" dB").text("Range"));
-            if (range - old).abs() > 0.001 { gate.range = linear_to_raw(range, 3.0, 60.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/range"), OscValue::Float(gate.range))); } }
+            let response = ui.add(egui::Slider::new(&mut range, 3.0..=60.0).suffix(" dB").text("Range"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut range, 3.0, 60.0, 0.5, false);
+            if wheel_changed || (range - old).abs() > 0.001 { gate.range = linear_to_raw(range, 3.0, 60.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/range"), OscValue::Float(gate.range))); } }
 
             let mut attack = linear_from_raw(gate.attack, 0.0, 120.0); let old = attack;
-            ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
-            if (attack - old).abs() > 0.001 { gate.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/attack"), OscValue::Float(gate.attack))); } }
+            let response = ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut attack, 0.0, 120.0, 1.0, false);
+            if wheel_changed || (attack - old).abs() > 0.001 { gate.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/attack"), OscValue::Float(gate.attack))); } }
 
             let mut hold = logarithmic_from_raw(gate.hold, 0.02, 2_000.0); let old = hold;
-            ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
-            if (hold - old).abs() > 0.001 { gate.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/hold"), OscValue::Float(gate.hold))); } }
+            let response = ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut hold, 0.02, 2_000.0, 1.0, true);
+            if wheel_changed || (hold - old).abs() > 0.001 { gate.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/hold"), OscValue::Float(gate.hold))); } }
 
             let mut release = logarithmic_from_raw(gate.release, 5.0, 4_000.0); let old = release;
-            ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
-            if (release - old).abs() > 0.001 { gate.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/release"), OscValue::Float(gate.release))); } }
+            let response = ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut release, 5.0, 4_000.0, 1.0, true);
+            if wheel_changed || (release - old).abs() > 0.001 { gate.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/gate/release"), OscValue::Float(gate.release))); } }
             if !process_seen { ui.colored_label(theme().warning, "Valores locales de inicio; conecta la mesa para leer el canal antes de editarlo."); }
         });
     }
@@ -334,8 +346,9 @@ impl X32App {
             });
 
             let mut threshold = linear_from_raw(dyns.threshold, -60.0, 0.0); let old = threshold;
-            ui.add(egui::Slider::new(&mut threshold, -60.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
-            if (threshold - old).abs() > 0.001 { dyns.threshold = linear_to_raw(threshold, -60.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/thr"), OscValue::Float(dyns.threshold))); } }
+            let response = ui.add(egui::Slider::new(&mut threshold, -60.0..=0.0).step_by(0.5).suffix(" dB").text("Umbral"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut threshold, -60.0, 0.0, 0.5, false);
+            if wheel_changed || (threshold - old).abs() > 0.001 { dyns.threshold = linear_to_raw(threshold, -60.0, 0.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/thr"), OscValue::Float(dyns.threshold))); } }
 
             const RATIOS: [&str; 12] = ["1.1:1", "1.3:1", "1.5:1", "2:1", "2.5:1", "3:1", "4:1", "5:1", "7:1", "10:1", "20:1", "100:1"];
             let old = dyns.ratio;
@@ -343,28 +356,34 @@ impl X32App {
             if old != dyns.ratio && connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/ratio"), OscValue::Int(dyns.ratio))); }
 
             let mut knee = linear_from_raw(dyns.knee, 0.0, 5.0); let old = knee;
-            ui.add(egui::Slider::new(&mut knee, 0.0..=5.0).suffix(" dB").text("Knee"));
-            if (knee - old).abs() > 0.001 { dyns.knee = linear_to_raw(knee, 0.0, 5.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/knee"), OscValue::Float(dyns.knee))); } }
+            let response = ui.add(egui::Slider::new(&mut knee, 0.0..=5.0).suffix(" dB").text("Knee"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut knee, 0.0, 5.0, 0.25, false);
+            if wheel_changed || (knee - old).abs() > 0.001 { dyns.knee = linear_to_raw(knee, 0.0, 5.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/knee"), OscValue::Float(dyns.knee))); } }
 
             let mut makeup = linear_from_raw(dyns.makeup, 0.0, 24.0); let old = makeup;
-            ui.add(egui::Slider::new(&mut makeup, 0.0..=24.0).step_by(0.5).suffix(" dB").text("Make-up"));
-            if (makeup - old).abs() > 0.001 { dyns.makeup = linear_to_raw(makeup, 0.0, 24.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mgain"), OscValue::Float(dyns.makeup))); } }
+            let response = ui.add(egui::Slider::new(&mut makeup, 0.0..=24.0).step_by(0.5).suffix(" dB").text("Make-up"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut makeup, 0.0, 24.0, 0.5, false);
+            if wheel_changed || (makeup - old).abs() > 0.001 { dyns.makeup = linear_to_raw(makeup, 0.0, 24.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mgain"), OscValue::Float(dyns.makeup))); } }
 
             let mut attack = linear_from_raw(dyns.attack, 0.0, 120.0); let old = attack;
-            ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
-            if (attack - old).abs() > 0.001 { dyns.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/attack"), OscValue::Float(dyns.attack))); } }
+            let response = ui.add(egui::Slider::new(&mut attack, 0.0..=120.0).suffix(" ms").text("Ataque"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut attack, 0.0, 120.0, 1.0, false);
+            if wheel_changed || (attack - old).abs() > 0.001 { dyns.attack = linear_to_raw(attack, 0.0, 120.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/attack"), OscValue::Float(dyns.attack))); } }
 
             let mut hold = logarithmic_from_raw(dyns.hold, 0.02, 2_000.0); let old = hold;
-            ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
-            if (hold - old).abs() > 0.001 { dyns.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/hold"), OscValue::Float(dyns.hold))); } }
+            let response = ui.add(egui::Slider::new(&mut hold, 0.02..=2_000.0).logarithmic(true).suffix(" ms").text("Hold"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut hold, 0.02, 2_000.0, 1.0, true);
+            if wheel_changed || (hold - old).abs() > 0.001 { dyns.hold = logarithmic_to_raw(hold, 0.02, 2_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/hold"), OscValue::Float(dyns.hold))); } }
 
             let mut release = logarithmic_from_raw(dyns.release, 5.0, 4_000.0); let old = release;
-            ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
-            if (release - old).abs() > 0.001 { dyns.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/release"), OscValue::Float(dyns.release))); } }
+            let response = ui.add(egui::Slider::new(&mut release, 5.0..=4_000.0).logarithmic(true).suffix(" ms").text("Release"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut release, 5.0, 4_000.0, 1.0, true);
+            if wheel_changed || (release - old).abs() > 0.001 { dyns.release = logarithmic_to_raw(release, 5.0, 4_000.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/release"), OscValue::Float(dyns.release))); } }
 
             let mut mix = linear_from_raw(dyns.mix, 0.0, 100.0); let old = mix;
-            ui.add(egui::Slider::new(&mut mix, 0.0..=100.0).suffix(" %").text("Mezcla paralela"));
-            if (mix - old).abs() > 0.001 { dyns.mix = linear_to_raw(mix, 0.0, 100.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mix"), OscValue::Float(dyns.mix))); } }
+            let response = ui.add(egui::Slider::new(&mut mix, 0.0..=100.0).suffix(" %").text("Mezcla paralela"));
+            let wheel_changed = wheel_adjust_numeric(ui, &response, &mut mix, 0.0, 100.0, 1.0, false);
+            if wheel_changed || (mix - old).abs() > 0.001 { dyns.mix = linear_to_raw(mix, 0.0, 100.0); if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/dyn/mix"), OscValue::Float(dyns.mix))); } }
             ui.label("La compresión y el make-up afectan al nivel. Compara con el mismo volumen percibido.");
         });
     }
@@ -549,7 +568,9 @@ impl X32App {
                             }
                         });
                         let mut q = eq_q_from_raw(band.q);
-                        if ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura")).changed() {
+                        let response = ui.add(egui::Slider::new(&mut q, 0.3..=10.0).logarithmic(true).suffix(" Q").text("Anchura"));
+                        let wheel_changed = wheel_adjust_numeric(ui, &response, &mut q, 0.3, 10.0, 0.1, true);
+                        if response.changed() || wheel_changed {
                             band.q = eq_q_to_raw(q);
                             if connected { let _ = commands.send(Command::Send(format!("/ch/{channel_number:02}/eq/{}/q", selected_band + 1), OscValue::Float(band.q))); }
                         }
