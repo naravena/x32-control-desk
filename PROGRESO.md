@@ -14,7 +14,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 5 | bloqueada | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
 | 6 | bloqueada | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
 | 7 | hecha parcialmente | Activar AccessKit, etiquetas accesibles, foco visible e interacción EQ por rueda/doble clic; revisar con lector de pantalla. |
-| 8 | pendiente | Añadir monitor/talkback solo donde rutas y formatos estén confirmados; bloquear controles dudosos. |
+| 8 | bloqueada | No se añadieron controles de Monitor/Talkback: faltan formatos de valores y mapa de destinos confirmados para la Rack. |
 | 9 | pendiente | Leer escenas en modo solo lectura; no enviar comandos de carga/guardado/borrado. |
 | 10 | pendiente | Decodificar GR solo con bloque confirmado; RTA queda deshabilitado si no se verifica su payload. |
 | 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
@@ -91,3 +91,7 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - Búsqueda por broadcast y nombre/modelo/firmware quedaron bloqueados: el documento consultado no establece en esta implementación el formato exacto de respuesta para extraer esos campos ni se detecta la dirección broadcast de cada adaptador. No se inventará un parser. No hay un control Buscar mesas en la UI.
 - Probar en la mesa real: apagar/desconectar red, confirmar banner y bloqueo de controles; reconectar y observar repoblación; revisar que la IP persiste al reiniciar.
 
+
+### Fase 8 bloqueada
+- No se añadieron botones ni sliders de Monitor/Talkback. Aunque la referencia lista rutas de talkback y solo, no se verificó en esta sesión el formato de latch, niveles, destinos por bus ni lectura inicial de la X32 Rack. Un control de mantener pulsado requiere confirmar también que el comando de liberación llega de forma fiable.
+- No se envió OSC ni se cambió la mezcla. Verificar con documentación de protocolo/mesa real los tipos, rangos, rutas de destino y comportamiento de liberación antes de implementar esta pestaña.
