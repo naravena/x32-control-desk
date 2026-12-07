@@ -10,7 +10,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 1 | hecha | Corregir envío final/reset del fader, alternancia de mute groups, estado visual de MUTE y altura/scroll de tiras. |
 | 2 | hecha | Centralizar colores en Theme, añadir tema claro/oscuro, escala de texto y reducción de animaciones. |
 | 3 | hecha | Añadir atajos seguros, medidores con tiempos reales/picos/clip y control global de solo. |
-| 4 | pendiente | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
+| 4 | bloqueada | Sustituir ventanas de procesado por panel fijo de canal con pestañas reutilizando lógica existente. |
 | 5 | pendiente | Añadir edición de nombre/color solo con formato OSC documentado; completar etiquetas compactas y presets opcionales. |
 | 6 | pendiente | Descubrir por broadcast, guardar IP, detectar pérdida de conexión/reconectar y leer modelo/firmware. |
 | 7 | pendiente | Activar AccessKit disponible, etiquetar controles y mejorar foco/medidores/interacción EQ. |
@@ -59,4 +59,10 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 - Medidores visuales de al menos 10 px, escala −60/−40/−20/−10/−6/0 dB, suavizado exponencial con delta temporal, pico retenido 1,5 s y caída posterior. El clip queda retenido hasta pulsar CLIP; con animaciones reducidas queda fijo.
 - Repintado periódico limitado a 30 FPS al conectar y 4 FPS desconectado para procesar eventos/estado. No se añadieron rutas OSC ni se cambió la decodificación existente.
 - Compila en release, sin warnings. No probado en mesa real: escala/unidades de los bloques existentes, umbral de clip, lectura visual y estado de solo externo.
+
+
+
+### Fase 4 bloqueada
+- Las cinco vistas actuales (preamp_window, gate_window, dynamics_window, q_window, us_eq_window) están implementadas como gui::Window con lógica OSC y estados de apertura mutuamente excluyentes. Empaquetarlas con un SidePanel seguro exige separar cada cuerpo de ventana y reordenar el árbol principal de UI; no se hizo una sustitución parcial que dejara ventanas flotantes duplicadas o estados distintos.
+- No se hicieron cambios de código en esta fase. Requiere una refactorización de UI dedicada; no requiere escribir OSC nuevo.
 
