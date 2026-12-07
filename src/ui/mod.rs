@@ -97,6 +97,17 @@ fn parse_showdump_node(payload: &str) -> (Option<String>, Vec<SceneInfo>) {
     (show_name, scenes)
 }
 
+fn reduction_db(ratio: f32) -> f32 {
+    if ratio >= 1.0 { 0.0 } else { (-20.0 * ratio.max(0.001).log10()).clamp(0.0, 60.0) }
+}
+
+fn rta_sources() -> Vec<(i32, String)> {
+    let mut sources: Vec<_> = (0..CHANNELS).map(|index| (index as i32 + 2, format!("Canal {:02}", index + 1))).collect();
+    sources.extend((0..BUSES).map(|index| (index as i32 + 50, format!("Bus {:02}", index + 1))));
+    sources.push((72, "Main L/R".into()));
+    sources
+}
+
 fn meter_db(value: f32) -> Option<f32> {
     if value <= 0.0 {
         None
@@ -177,6 +188,11 @@ pub(super) struct X32App {
     selected_scene_index: Option<usize>,
     scene_loading: bool,
     scene_last_reply: Option<Instant>,
+    rta_source: i32,
+    rta_source_seen: bool,
+    rta_values: Vec<f32>,
+    rta_seen: bool,
+    rta_subscription_active: bool,
     layer: Layer,
     send_bus: usize,
     sends_on_fader: bool,
@@ -251,6 +267,11 @@ impl X32App {
             selected_scene_index: None,
             scene_loading: false,
             scene_last_reply: None,
+            rta_source: 2,
+            rta_source_seen: false,
+            rta_values: vec![-128.0; 100],
+            rta_seen: false,
+            rta_subscription_active: false,
             layer: Layer::Inputs,
             send_bus: 1,
             sends_on_fader: false,
@@ -305,6 +326,13 @@ impl X32App {
             if let OscValue::Int(index) = &value {
                 self.scene_highlighted_index = Some(*index);
             }
+        } else if path == "/-prefs/rta/source" {
+            if let OscValue::Int(source) = &value {
+                if (0..=73).contains(source) {
+                    self.rta_source = *source;
+                    self.rta_source_seen = true;
+                }
+            }
         }
         match path {
             "/config/solo/level" => if let OscValue::Float(level) = &value { self.monitor_state.level = level.clamp(0.0, 1.0); self.monitor_state.level_seen = true; },
@@ -331,6 +359,13 @@ impl X32App {
             }
         }
         if let OscValue::Meters(values) = &value {
+            if path == "/meters/15" {
+                if values.len() == 100 {
+                    self.rta_values.copy_from_slice(values);
+                    self.rta_seen = true;
+                }
+                return;
+            }
             match path {
                 "/meters/0" => {
                     for strip in &mut self.strips {
@@ -365,14 +400,41 @@ impl X32App {
                                 update_meter(strip, *level);
                                 strip.meter_seen = true;
                             }
+                            let gr_index = match strip.kind {
+                                StripKind::Bus => Some(25 + strip.number - 1),
+                                StripKind::Matrix => Some(41 + strip.number - 1),
+                                _ => None,
+                            };
+                            if let Some(gr) = gr_index.and_then(|index| values.get(index)) {
+                                strip.comp_gr_db = reduction_db(*gr);
+                                strip.gr_seen = true;
+                            }
                         } else if strip.kind == StripKind::MainStereo {
                             if let (Some(left), Some(right)) = (values.get(22), values.get(23)) {
                                 update_meter(strip, left.max(*right));
                                 strip.meter_seen = true;
                             }
+                            if let Some(gr) = values.get(47) {
+                                strip.comp_gr_db = reduction_db(*gr);
+                                strip.gr_seen = true;
+                            }
                         } else if let Some(level) = values.get(24) {
                             update_meter(strip, *level);
                             strip.meter_seen = true;
+                            if let Some(gr) = values.get(48) {
+                                strip.comp_gr_db = reduction_db(*gr);
+                                strip.gr_seen = true;
+                            }
+                        }
+                    }
+                }
+                "/meters/1" => {
+                    if values.len() >= 96 {
+                        for channel in 0..CHANNELS {
+                            let strip = &mut self.strips[channel];
+                            strip.gate_gr_db = reduction_db(values[32 + channel]);
+                            strip.comp_gr_db = reduction_db(values[64 + channel]);
+                            strip.gr_seen = true;
                         }
                     }
                 }
@@ -629,6 +691,68 @@ impl X32App {
         if let Some(index) = clicked_index { self.selected_scene_index = Some(index); }
     }
 
+    fn rta_ui(&mut self, ui: &mut egui::Ui) {
+        ui.heading(RichText::new("Analizador RTA · 100 bandas").color(theme().text_main));
+        ui.label(RichText::new("La fuente elegida cambia la preferencia del analizador en la mesa, no el ruteo de audio.").color(theme().text_secondary));
+        let sources = rta_sources();
+        let current_label = sources.iter().find(|(value, _)| *value == self.rta_source).map(|(_, label)| label.clone()).unwrap_or_else(|| format!("Fuente no disponible ({})", self.rta_source));
+        let mut source_changed = false;
+        ui.add_enabled_ui(self.online && self.rta_source_seen, |ui| {
+            egui::ComboBox::from_id_salt("rta_source").selected_text(current_label).show_ui(ui, |ui| {
+                for (source, label) in &sources {
+                    source_changed |= ui.selectable_value(&mut self.rta_source, *source, label).changed();
+                }
+            });
+        });
+        if source_changed && self.online && self.rta_source_seen {
+            let _ = self.commands.send(Command::Send("/-prefs/rta/source".into(), OscValue::Int(self.rta_source)));
+            self.rta_seen = false;
+        }
+        if !self.online {
+            ui.label(RichText::new("Sin conexión: el RTA no recibe datos.").color(theme().warning));
+            return;
+        }
+        if !self.rta_source_seen {
+            ui.label("Esperando la lectura de la fuente RTA configurada en la mesa…");
+        }
+        if !self.rta_seen {
+            ui.label("Esperando los primeros datos de espectro…");
+        }
+        let desired_height = 300.0;
+        let width = ui.available_width().max(320.0);
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, desired_height), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 8.0, theme().surface);
+        let plot = rect.shrink2(Vec2::new(54.0, 32.0));
+        painter.rect_stroke(plot, 2.0, Stroke::new(1.0, theme().outline), egui::StrokeKind::Inside);
+        for db in [-90.0_f32, -60.0, -40.0, -20.0, 0.0] {
+            let y = plot.bottom() - ((db + 90.0) / 90.0) * plot.height();
+            painter.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], Stroke::new(1.0, theme().outline));
+            painter.text(egui::pos2(rect.left() + 6.0, y), egui::Align2::LEFT_CENTER, format!("{db:.0} dB"), egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+        }
+        let frequency_ticks = [(0.0, "20 Hz"), (0.233, "100 Hz"), (0.567, "1 kHz"), (0.900, "10 kHz"), (1.0, "18.66 kHz")];
+        for (fraction, label) in frequency_ticks {
+            let x = plot.left() + plot.width() * fraction;
+            painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], Stroke::new(1.0, theme().outline));
+            painter.text(egui::pos2(x, plot.bottom() + 7.0), egui::Align2::CENTER_TOP, label, egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+        }
+        if self.rta_seen {
+            let band_width = plot.width() / 100.0;
+            for (index, db) in self.rta_values.iter().enumerate() {
+                let normalized = ((*db).clamp(-90.0, 0.0) + 90.0) / 90.0;
+                let x0 = plot.left() + index as f32 * band_width;
+                let x1 = x0 + (band_width - 1.0).max(1.0);
+                let y = plot.bottom() - normalized * plot.height();
+                let color = if *db >= -0.01 { theme().danger } else { theme().accent };
+                painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1, plot.bottom())), 1.0, color);
+            }
+        }
+        if let Some(pointer) = response.hover_pos().filter(|pointer| self.rta_seen && plot.contains(*pointer)) {
+            let band = (((pointer.x - plot.left()) / plot.width()) * 100.0).floor().clamp(0.0, 99.0) as usize;
+            response.on_hover_text(format!("Banda {} · {:.1} dB", band + 1, self.rta_values[band]));
+        }
+    }
+
     fn rename_window(&mut self, ctx: &egui::Context) {
         let Some(index) = self.rename_target else { return };
         let Some((short_label, current_name, name_path)) = self
@@ -703,6 +827,11 @@ impl eframe::App for X32App {
     fn ui(&mut self, root_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.process_events();
         self.handle_shortcuts(&root_ui.ctx().clone());
+        let rta_should_subscribe = self.online && self.layer == Layer::Rta;
+        if rta_should_subscribe != self.rta_subscription_active {
+            let _ = self.commands.send(Command::SetRtaSubscription(rta_should_subscribe));
+            self.rta_subscription_active = rta_should_subscribe;
+        }
         theme::set_theme(self.settings.dark_theme);
         theme::set_text_scale(self.settings.text_scale);
         let ctx = root_ui.ctx().clone();
@@ -1020,6 +1149,12 @@ impl eframe::App for X32App {
                         self.layer = Layer::Scenes;
                         self.request_scenes();
                     }
+                    let selected = self.layer == Layer::Rta;
+                    let fill = if selected { theme().accent } else { theme().surface };
+                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
+                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Rta.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                        self.layer = Layer::Rta;
+                    }
                 });
             });
             });
@@ -1154,7 +1289,9 @@ impl eframe::App for X32App {
             }
             });
 
-            if self.layer == Layer::Scenes {
+            if self.layer == Layer::Rta {
+                egui::ScrollArea::vertical().show(ui, |ui| self.rta_ui(ui));
+            } else if self.layer == Layer::Scenes {
                 egui::ScrollArea::vertical().show(ui, |ui| self.scenes_ui(ui));
             } else if self.layer == Layer::Monitor {
                 egui::ScrollArea::vertical().show(ui, |ui| self.monitor_ui(ui));

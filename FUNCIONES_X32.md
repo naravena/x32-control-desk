@@ -17,7 +17,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 | Talkback y monitor | Parcial, sin verificar en mesa real | Monitor: nivel, Dim, Mono y Mute. Talkback A/B: nivel, atenuación y modo fijo. Los valores se leen al conectar y los controles solo se habilitan tras la lectura; escribir requiere una acción del usuario. Activación mantener/fijo y selección de destinos por bus siguen deshabilitadas hasta confirmar comando de pulsación/liberación y mapa de bits. |
 | Scenes | Parcial, sin verificar en mesa real | Consulta manual de `/showdump`; muestra slots, nombres y notas en solo lectura y permite seleccionar una fila localmente. El índice de `/-show/prepos/current` se presenta solo como elemento resaltado; la escena activa no está confirmada. No hay comandos de carga, guardado ni borrado. Snippets y cue list no se muestran. |
 | Libreria | Parcial | Presets EQ y presets locales de canal con EQ, gate, dinamica, trim, polaridad, panorama y grupos; opcionalmente incluyen nombre y color. No incluyen fuente, envios ni fader; tampoco FX o routing. |
-| Medicion y RTA | Parcial | Medidores de nivel con pico retenido y CLIP. GR y RTA no implementados hasta confirmar indices, decodificacion y escalas de los bloques empaquetados. |
+| Medición y RTA | Implementado, sin verificar en mesa real | Medidores de nivel con pico retenido y CLIP. Barras de reducción gate/comp en canales y comp en buses, matrices y Main. RTA de 100 bandas con fuente seleccionable entre canales, buses y Main; la suscripción solo se renueva mientras la vista está abierta. Decodificación basada en la referencia OSC; contrastar niveles en la Rack. |
 | Grabador USB / interfaz DAW | No previsto por OSC | La app no transporta audio ni configura el controlador/driver multicanal USB. La grabacion depende de la mesa, la tarjeta y el DAW. |
 | Control DAW | Pendiente | Mackie Control/HUI y transporte no implementados. |
 | Accesibilidad | Implementado, sin verificar en Windows | AccessKit activado, nombres accesibles para controles clave, foco visible y zona EQ ampliada; falta validar con lector de pantalla. |
@@ -39,7 +39,7 @@ En los canales de entrada, el protocolo X32 expone cuatro bandas de EQ parametri
 
 ## Estado de las fases 0-11
 
-La fase 0 separa la aplicacion en modulos. Las fases 1-6 estan implementadas; fase 7 es parcial por falta de validacion con lector de pantalla; fase 8 es parcial: monitor y parámetros configurables de Talkback están implementados, mientras activación y destinos permanecen deshabilitados; fase 9 es parcial con escenas en solo lectura, pero sin identificación fiable de la escena activa; fase 10 sigue bloqueada por la decodificación de bloques de medidores; fase 11 es parcial. El detalle de lo que falta y de las rutas por verificar está en `PROGRESO.md`.
+La fase 0 separa la aplicacion en modulos. Las fases 1-6 y 10 están implementadas, sin validación en mesa real; fase 7 es parcial por falta de validación con lector de pantalla; fase 8 es parcial: monitor y parámetros configurables de Talkback están implementados, mientras activación y destinos permanecen deshabilitados; fase 9 es parcial con escenas en solo lectura, pero sin identificación fiable de la escena activa; fase 11 es parcial. El detalle de lo que falta y de las rutas por verificar está en `PROGRESO.md`.
 
 La compilacion release termina correctamente. No se ha conectado ni probado esta version en una X32 Rack real: las funciones marcadas «sin verificar en mesa real» requieren una comprobacion antes de usarlas en directo.
 

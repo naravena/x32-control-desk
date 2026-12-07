@@ -122,11 +122,23 @@ pub(crate) fn decode_osc(packet: &[u8]) -> Option<(String, OscValue)> {
             if count > (blob.len() - 4) / 4 {
                 return None;
             }
-            let mut values = Vec::with_capacity(count);
-            for chunk in blob[4..4 + count * 4].chunks_exact(4) {
-                values.push(f32::from_le_bytes(chunk.try_into().ok()?));
+            if address == "/meters/15" {
+                if count != 50 || blob.len() != 4 + count * 4 { return None; }
+                let mut values = Vec::with_capacity(100);
+                for word in blob[4..].chunks_exact(4) {
+                    let lower = i16::from_le_bytes(word[0..2].try_into().ok()?);
+                    let upper = i16::from_le_bytes(word[2..4].try_into().ok()?);
+                    values.push(f32::from(lower) / 256.0);
+                    values.push(f32::from(upper) / 256.0);
+                }
+                OscValue::Meters(values)
+            } else {
+                let mut values = Vec::with_capacity(count);
+                for chunk in blob[4..4 + count * 4].chunks_exact(4) {
+                    values.push(f32::from_le_bytes(chunk.try_into().ok()?));
+                }
+                OscValue::Meters(values)
             }
-            OscValue::Meters(values)
         }
         'T' => OscValue::Int(1),
         'F' => OscValue::Int(0),

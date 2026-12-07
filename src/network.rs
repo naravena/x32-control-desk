@@ -25,8 +25,10 @@ pub(super) fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, event
     ] {
         send_packet(socket, mixer, path, None);
     }
+    send_packet(socket, mixer, "/-prefs/rta/source", None);
     for slot in 1..=FX_ENGINES { request_fx_slot(socket, mixer, slot); }
     send_meter_subscription(socket, mixer, "/meters/0");
+    send_meter_subscription(socket, mixer, "/meters/1");
     send_meter_subscription(socket, mixer, "/meters/2");
     let _ = events.send(Event::Status(
         "Sincronizando controles y medidores…".into(),
@@ -39,6 +41,8 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
     let mut mixer: Option<SocketAddr> = None;
     let mut last_heartbeat = Instant::now();
     let mut last_meter_subscribe = Instant::now();
+    let mut rta_subscribed = false;
+    let mut last_rta_subscribe = Instant::now();
     let mut last_full_sync = Instant::now();
     let mut waiting_since: Option<Instant> = None;
     let mut last_response: Option<Instant> = None;
@@ -96,6 +100,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
             Ok(Command::Disconnect) => {
                 socket = None;
                 mixer = None;
+                rta_subscribed = false;
                 waiting_since = None;
                 last_response = None;
                 reconnecting = false;
@@ -165,6 +170,15 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                     send_packet(sock, address, "/-show/prepos/current", None);
                 }
             }
+            Ok(Command::SetRtaSubscription(enabled)) => {
+                rta_subscribed = enabled;
+                if enabled {
+                    if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                        send_meter_subscription(sock, address, "/meters/15");
+                        last_rta_subscribe = Instant::now();
+                    }
+                }
+            }
             Ok(Command::SetFxType(slot, effect_type)) => {
                 if (1..=FX_ENGINES).contains(&slot) {
                     if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
@@ -199,6 +213,10 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                             last_response = Some(Instant::now());
                             if reconnecting {
                                 request_initial_state(sock, address, &events);
+                                if rta_subscribed {
+                                    send_meter_subscription(sock, address, "/meters/15");
+                                    last_rta_subscribe = Instant::now();
+                                }
                                 reconnecting = false;
                                 last_full_sync = Instant::now();
                                 last_meter_subscribe = Instant::now();
@@ -218,8 +236,13 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
             }
             if last_meter_subscribe.elapsed() >= Duration::from_secs(8) {
                 send_meter_subscription(sock, address, "/meters/0");
+                send_meter_subscription(sock, address, "/meters/1");
                 send_meter_subscription(sock, address, "/meters/2");
                 last_meter_subscribe = Instant::now();
+            }
+            if rta_subscribed && last_rta_subscribe.elapsed() >= Duration::from_secs(8) {
+                send_meter_subscription(sock, address, "/meters/15");
+                last_rta_subscribe = Instant::now();
             }
             if last_full_sync.elapsed() >= Duration::from_secs(30) {
                 request_all_state(sock, address);

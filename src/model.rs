@@ -30,6 +30,7 @@ pub(crate) enum Command {
     RequestFx(usize),
     RequestScenes,
     SetFxType(usize, i32),
+    SetRtaSubscription(bool),
     Send(String, OscValue),
 }
 
@@ -408,6 +409,9 @@ pub(crate) struct Strip {
     pub(crate) meter_updated_at: Instant,
     pub(crate) clip: bool,
     pub(crate) meter_seen: bool,
+    pub(crate) gate_gr_db: f32,
+    pub(crate) comp_gr_db: f32,
+    pub(crate) gr_seen: bool,
     pub(crate) send_target: Option<usize>,
 }
 
@@ -438,6 +442,9 @@ impl Strip {
             meter_updated_at: Instant::now(),
             clip: false,
             meter_seen: false,
+            gate_gr_db: 0.0,
+            comp_gr_db: 0.0,
+            gr_seen: false,
             send_target: None,
         }
     }
@@ -542,6 +549,7 @@ pub(crate) enum Layer {
     AuxOut,
     Monitor,
     Scenes,
+    Rta,
 }
 
 impl Layer {
@@ -559,6 +567,7 @@ impl Layer {
             Self::AuxOut => "Salidas aux.",
             Self::Monitor => "Monitor",
             Self::Scenes => "Escenas",
+            Self::Rta => "RTA",
         }
     }
 
@@ -576,6 +585,7 @@ impl Layer {
             Self::AuxOut => "Configura las fuentes de las salidas auxiliares.",
             Self::Monitor => "Control de monitor y ajustes de Talkback.",
             Self::Scenes => "Consulta y navega las escenas del show sin cargarlas.",
+            Self::Rta => "Analizador de espectro de 100 bandas de la fuente elegida.",
         }
     }
 
@@ -595,7 +605,7 @@ impl Layer {
                 CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
                     ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS
             }
-            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut | Self::Monitor | Self::Scenes => 0..0,
+            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut | Self::Monitor | Self::Scenes | Self::Rta => 0..0,
         }
     }
 }

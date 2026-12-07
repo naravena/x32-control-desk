@@ -8,6 +8,7 @@ Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa 
 - En buses, modo de envíos desde los 32 canales para preparar mezclas de monitores.
 - Vistas de ruteo para las 16 salidas Ultranet P16, las 8 salidas XLR y las 6 salidas Aux Out, con fuente, punto de toma y polaridad.
 - Faders, mute, solo y medidores OSC en las vistas de mezcla.
+- Barras GR de gate y compresión en canales, y de compresión en buses, matrices y Main. La vista RTA muestra 100 bandas y permite elegir un canal, bus o Main; al cambiar de vista deja de renovar la suscripción al analizador.
 - Ecualizador por canal para las 32 entradas: filtro pasa altos y cuatro bandas con tipo, frecuencia, ganancia y Q. Incluye una curva visual; arrastra los puntos para cambios rapidos y usa los controles de banda para ajustes precisos.
 - EQ de seis bandas en los 16 buses, con grafico de respuesta, puntos arrastrables y controles de frecuencia, ganancia y Q para la banda seleccionada.
 - Rack de FX 1-4: seleccion de fuente izquierda/derecha y parametros para Stereo Delay, Hall/Plate Reverb y Stereo Chorus. Los retornos se mezclan aparte en FX RETURNS; los slots 5-8 y otros algoritmos quedan pendientes.

@@ -42,6 +42,9 @@ impl X32App {
         };
         let short_label = channel.short_label();
         let channel_color = channel.color;
+        let gate_gr_db = channel.gate_gr_db;
+        let comp_gr_db = channel.comp_gr_db;
+        let gr_seen = channel.gr_seen;
         let connected = self.online;
         let compact = strip_width < 68.0;
         let button_height = settings.button_height.clamp(40.0, 72.0);
@@ -167,8 +170,9 @@ impl X32App {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = if compact { 4.0 } else { 8.0 };
                     let meter_width = 10.0;
-                    let meter_slot_width = if compact { 34.0 } else { 42.0 };
-                    let (meter_slot_rect, _) = ui.allocate_exact_size(
+                    let show_gr = matches!(channel_kind, StripKind::Input | StripKind::Bus | StripKind::Matrix | StripKind::MainStereo | StripKind::MainMono);
+                    let meter_slot_width = if show_gr { if compact { 58.0 } else { 66.0 } } else if compact { 34.0 } else { 42.0 };
+                    let (meter_slot_rect, meter_response) = ui.allocate_exact_size(
                         Vec2::new(meter_slot_width, meter_height),
                         egui::Sense::hover(),
                     );
@@ -178,7 +182,7 @@ impl X32App {
                     for db_mark in [-60.0_f32, -40.0, -20.0, -10.0, -6.0, 0.0] {
                         let y = meter_rect.bottom() - meter_height * ((db_mark + 60.0) / 60.0);
                         painter.line_segment([egui::pos2(meter_rect.left(), y), egui::pos2(meter_rect.right(), y)], Stroke::new(1.0, theme().outline));
-                        painter.text(egui::pos2(meter_rect.right() + 3.0, y), egui::Align2::LEFT_CENTER, format!("{db_mark:.0}"), egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+                        painter.text(egui::pos2(meter_rect.right() + if show_gr { 27.0 } else { 3.0 }, y), egui::Align2::LEFT_CENTER, format!("{db_mark:.0}"), egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
                     }
                     let fraction = meter_fraction(channel.meter);
                     if fraction > 0.0 {
@@ -193,6 +197,30 @@ impl X32App {
                     }
                     let peak_y = meter_rect.bottom() - meter_height * meter_fraction(channel.meter_peak);
                     painter.line_segment([egui::pos2(meter_rect.left(), peak_y), egui::pos2(meter_rect.right(), peak_y)], Stroke::new(2.0, theme().warning));
+                    if show_gr {
+                        let gate_rect = egui::Rect::from_min_max(
+                            egui::pos2(meter_rect.right() + 4.0, meter_rect.top()),
+                            egui::pos2(meter_rect.right() + 9.0, meter_rect.bottom()),
+                        );
+                        let comp_rect = egui::Rect::from_min_max(
+                            egui::pos2(meter_rect.right() + 13.0, meter_rect.top()),
+                            egui::pos2(meter_rect.right() + 18.0, meter_rect.bottom()),
+                        );
+                        painter.text(egui::pos2(gate_rect.center().x, gate_rect.top() + 2.0), egui::Align2::CENTER_TOP, "G", egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+                        painter.text(egui::pos2(comp_rect.center().x, comp_rect.top() + 2.0), egui::Align2::CENTER_TOP, "C", egui::FontId::proportional(text_size(12.0)), theme().text_secondary);
+                        let gate_track = egui::Rect::from_min_max(egui::pos2(gate_rect.left(), gate_rect.top() + 16.0), gate_rect.right_bottom());
+                        let comp_track = egui::Rect::from_min_max(egui::pos2(comp_rect.left(), comp_rect.top() + 16.0), comp_rect.right_bottom());
+                        painter.rect_filled(gate_track, 2.0, theme().meter_track);
+                        painter.rect_filled(comp_track, 2.0, theme().meter_track);
+                        if gr_seen {
+                            let gate_height = gate_track.height() * (gate_gr_db / 18.0).clamp(0.0, 1.0);
+                            let comp_height = comp_track.height() * (comp_gr_db / 18.0).clamp(0.0, 1.0);
+                            painter.rect_filled(egui::Rect::from_min_max(gate_track.min, egui::pos2(gate_track.right(), gate_track.top() + gate_height)), 2.0, theme().warning);
+                            painter.rect_filled(egui::Rect::from_min_max(comp_track.min, egui::pos2(comp_track.right(), comp_track.top() + comp_height)), 2.0, theme().meter_caution);
+                        }
+                        let gr_text = if gr_seen { format!("Gate: -{gate_gr_db:.1} dB · Comp: -{comp_gr_db:.1} dB") } else { "Reducción de ganancia: esperando datos".into() };
+                        meter_response.on_hover_text(gr_text);
+                    }
                     let (fader_rect, _) = ui.allocate_exact_size(
                         Vec2::new(fader_width, meter_height),
                         egui::Sense::hover(),

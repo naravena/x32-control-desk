@@ -18,7 +18,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 7 | Parcial | AccessKit, nombres accesibles para controles clave, foco visible y gestos EQ; falta validación con lector de pantalla Windows. |
 | 8 | Parcial | Monitor y parámetros de configuración Talkback confirmados; activación momentánea y destinos por bus siguen bloqueados. |
 | 9 | Parcial | Listar y navegar escenas con `/showdump`; la escena activa no se puede afirmar porque la mesa solo documenta el índice resaltado. |
-| 10 | Bloqueada | GR y RTA sin decodificación de bloques empaquetados confirmada. |
+| 10 | Hecha | Barras GR de canales/buses/Main y RTA de 100 bandas con decodificación documentada; falta validar en mesa real. |
 | 11 | Parcial | Roles semánticos, superficies oscuras, barra fija y gestos; falta resalte de cambios externos. |
 
 ## Rutas nuevas previstas y fuente
@@ -32,8 +32,11 @@ Referencia consultada: protocolo no oficial X32/M32 de Patrick-Gilles Maillot, h
 - `/showdump`: consulta de solo lectura documentada; devuelve metadatos del show mediante mensajes X32node. El contenedor X32node no es OSC estándar, pero el formato `node` + string se describe en la referencia; se añade un decodificador dedicado. Fuente: [protocolo no oficial X32/M32 de Patrick-Gilles Maillot](https://08488297638989341201.googlegroups.com/attach/41df62b558a0e/X32-OSC.pdf?part=0.1).
 - `/-show/prepos/current`: consulta `Int` documentada; representa el elemento resaltado en la vista Scenes, no necesariamente la escena cargada. La escena activa queda por verificar/no disponible.
 - `/-show/showfile/scene/NNN`: solo se interpreta como ruta de metadatos dentro del texto de respuesta X32node (`nombre`, `notas`, safes, hasdata); no se envía como comando.
-- `/meters/16`: candidato para GR; índice/campo por canal y escala por verificar. No se suscribe para GR.
-- `/meters/15` y `/-prefs/rta/...`: candidatos para RTA/fuente; ruta, empaquetado y escala por verificar. No se usan.
+- `/meters/1`: bloque documentado de 96 `Float`: 32 niveles, 32 ganancias de gate y 32 ganancias de compresión de los canales 1-32. Las ganancias se convierten a dB con `20·log10(ratio)` para representar reducción.
+- `/meters/2`: bloque documentado de 49 `Float`: niveles de buses/matrices/Main y valores GR en posiciones 25-48. Se usa para las barras de compresión de buses, matrices y Main.
+- `/meters/15`: bloque documentado de 50 palabras de 32 bits que empaquetan 100 enteros `i16` little-endian; cada banda se convierte a dB dividiendo por 256. La referencia incluye los 100 centros de frecuencia logarítmicos (20 Hz-18,66 kHz). Solo se renueva la suscripción mientras está abierta la vista RTA; al cerrarla deja de renovarse y la suscripción temporal de la mesa expira en un máximo aproximado de 10 s.
+- `/-prefs/rta/source`: `Int` documentado; se lee al conectar. La UI ofrece CH01-32 (2-33), Bus01-16 (50-65) y Main L/R (72). Se escribe solo al elegir otra fuente en la UI; cambia la preferencia del analizador, no el ruteo de audio.
+- `/meters/16`: no se usa. GR se decodifica de `/meters/1` y `/meters/2`; se evita el bloque especial de comp/automix que requiere decodificación diferente.
 - `/ch/NN/config/color`, `/auxin/NN/config/color`, `/fxrtn/NN/config/color`, `/bus/NN/config/color`, `/dca/N/config/color`, `/mtx/NN/config/color`, `/main/st/config/color`, `/main/m/config/color`: documentadas en la referencia OSC no oficial de Patrick-Gilles Maillot como enum `Int` de 0 a 15; ya se consultan al conectar y solo se escriben al elegir color o aplicar un preset con identidad. Confirmar lectura/escritura en X32 Rack real.
 - El gesto Q del EQ reutiliza la ruta existente `/ch/NN/eq/N/q` o `/bus/NN/eq/N/q`; no se ha introducido una ruta OSC nueva.
 
@@ -80,7 +83,7 @@ Parcial. La pestaña Escenas consulta `/showdump` solo cuando el usuario pulsa L
 
 ### Fase 10 - GR/RTA
 
-Bloqueada. No se decodifica ni suscribe `/meters/16` para GR; `/meters/15`/RTA sigue por verificar. No hay barras ni espectro que puedan representar valores incorrectos.
+Hecha. Se muestran dos barras GR (gate y compresor) en las tiras de canales; buses, matrices y Main usan sus posiciones documentadas en `/meters/2`. `/meters/1` tiene 96 floats (niveles, gate, comp de 32 canales); `/meters/2` tiene 49 floats (niveles y GR de buses, matrices y Main). Las relaciones lineales se convierten a reducción en dB. La vista RTA selecciona canales, buses o Main mediante `/-prefs/rta/source` y dibuja 100 valores de `/meters/15` sobre una escala logarítmica con los centros de frecuencia de la referencia. El decodificador trata `/meters/15` como 50 palabras de 32 bits, cada una con dos `i16` little-endian divididos por 256; rechaza longitudes/cuentas distintas. La suscripción RTA solo se inicia/renueva al mostrar la vista; al salir deja de renovarse (la petición existente expira en unos 10 s). El repintado online está limitado a 30 FPS. `cargo build --release` termina sin errores ni warnings nuevos. No probado en X32 Rack real: validar valores de GR con gate/comp activados, selección de fuente y datos/escala RTA antes de confiar en ellos.
 
 ### Fase 11 - interacción y presentación
 
