@@ -135,6 +135,19 @@ pub(crate) fn decode_osc(packet: &[u8]) -> Option<(String, OscValue)> {
     Some((address, value))
 }
 
+/// Decodes the non-standard X32node OSC envelope used by `/showdump` replies.
+/// The payload itself is text in the form documented by the X32/M32 protocol.
+pub(crate) fn decode_x32_node(packet: &[u8]) -> Option<String> {
+    let mut offset = 0;
+    if read_osc_string(packet, &mut offset)? != "node" {
+        return None;
+    }
+    if read_osc_string(packet, &mut offset)? != ",s" {
+        return None;
+    }
+    read_osc_string(packet, &mut offset)
+}
+
 pub(crate) fn decode_xinfo(packet: &[u8], source_ip: &str) -> Option<MixerInfo> {
     let mut offset = 0;
     if read_osc_string(packet, &mut offset)? != "/xinfo" {

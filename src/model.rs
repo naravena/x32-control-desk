@@ -28,6 +28,7 @@ pub(crate) enum Command {
     RequestChannelProcessing(usize),
     RequestBusEq(usize),
     RequestFx(usize),
+    RequestScenes,
     SetFxType(usize, i32),
     Send(String, OscValue),
 }
@@ -46,6 +47,13 @@ pub(crate) struct MixerInfo {
     pub(crate) name: String,
     pub(crate) model: String,
     pub(crate) firmware: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct SceneInfo {
+    pub(crate) index: usize,
+    pub(crate) name: String,
+    pub(crate) notes: String,
 }
 
 #[derive(Clone, Copy)]
@@ -533,6 +541,7 @@ pub(crate) enum Layer {
     XlrOut,
     AuxOut,
     Monitor,
+    Scenes,
 }
 
 impl Layer {
@@ -549,6 +558,7 @@ impl Layer {
             Self::XlrOut => "Salidas XLR",
             Self::AuxOut => "Salidas aux.",
             Self::Monitor => "Monitor",
+            Self::Scenes => "Escenas",
         }
     }
 
@@ -565,6 +575,7 @@ impl Layer {
             Self::XlrOut => "Configura las fuentes de las salidas físicas XLR.",
             Self::AuxOut => "Configura las fuentes de las salidas auxiliares.",
             Self::Monitor => "Control de monitor y ajustes de Talkback.",
+            Self::Scenes => "Consulta y navega las escenas del show sin cargarlas.",
         }
     }
 
@@ -584,7 +595,7 @@ impl Layer {
                 CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS
                     ..CHANNELS + AUX_INPUTS + FX_RETURNS + BUSES + DCAS + MATRICES + MAIN_OUTPUTS
             }
-            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut | Self::Monitor => 0..0,
+            Self::FxRack | Self::Ultranet | Self::XlrOut | Self::AuxOut | Self::Monitor | Self::Scenes => 0..0,
         }
     }
 }

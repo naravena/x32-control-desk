@@ -17,7 +17,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 6 | Hecha | Buscar mesas por broadcast, guardar IP, detectar pérdida de respuesta, reconectar y mostrar modelo/firmware. |
 | 7 | Parcial | AccessKit, nombres accesibles para controles clave, foco visible y gestos EQ; falta validación con lector de pantalla Windows. |
 | 8 | Parcial | Monitor y parámetros de configuración Talkback confirmados; activación momentánea y destinos por bus siguen bloqueados. |
-| 9 | Bloqueada | Escenas solo lectura sin formato de respuesta/escena actual confirmado. |
+| 9 | Parcial | Listar y navegar escenas con `/showdump`; la escena activa no se puede afirmar porque la mesa solo documenta el índice resaltado. |
 | 10 | Bloqueada | GR y RTA sin decodificación de bloques empaquetados confirmada. |
 | 11 | Parcial | Roles semánticos, superficies oscuras, barra fija y gestos; falta resalte de cambios externos. |
 
@@ -29,7 +29,9 @@ Referencia consultada: protocolo no oficial X32/M32 de Patrick-Gilles Maillot, h
 - `/config/mute/[1..6]`: ruta documentada; lectura inicial y alternancia local implementadas, pendientes de probar en la Rack.
 - `/config/solo/{level,dim,mono,mute}` y `/config/talk/{A|B}/{level,dim,latch,destmap}`: rutas de configuración de Monitor/Talkback documentadas en la referencia OSC de Patrick-Gilles Maillot. Se consultan al conectar; nivel (`Float`) y conmutadores (`Int`) se habilitan solo tras recibir estado y se escriben solo tras una acción explícita. `destmap` solo se consulta; el significado de sus bits sigue por verificar.
 - `/-stat/talk/{A|B}`: activación de Talkback candidata; valor de pulsación/liberación y seguridad del modo mantener pulsado por verificar. No se usa ni se habilita.
-- `/showdump` y `/-show/showfile/scene/...`: candidatas para escenas; formato de respuesta, notas y escena activa por verificar. No se usan.
+- `/showdump`: consulta de solo lectura documentada; devuelve metadatos del show mediante mensajes X32node. El contenedor X32node no es OSC estándar, pero el formato `node` + string se describe en la referencia; se añade un decodificador dedicado. Fuente: [protocolo no oficial X32/M32 de Patrick-Gilles Maillot](https://08488297638989341201.googlegroups.com/attach/41df62b558a0e/X32-OSC.pdf?part=0.1).
+- `/-show/prepos/current`: consulta `Int` documentada; representa el elemento resaltado en la vista Scenes, no necesariamente la escena cargada. La escena activa queda por verificar/no disponible.
+- `/-show/showfile/scene/NNN`: solo se interpreta como ruta de metadatos dentro del texto de respuesta X32node (`nombre`, `notas`, safes, hasdata); no se envía como comando.
 - `/meters/16`: candidato para GR; índice/campo por canal y escala por verificar. No se suscribe para GR.
 - `/meters/15` y `/-prefs/rta/...`: candidatos para RTA/fuente; ruta, empaquetado y escala por verificar. No se usan.
 - `/ch/NN/config/color`, `/auxin/NN/config/color`, `/fxrtn/NN/config/color`, `/bus/NN/config/color`, `/dca/N/config/color`, `/mtx/NN/config/color`, `/main/st/config/color`, `/main/m/config/color`: documentadas en la referencia OSC no oficial de Patrick-Gilles Maillot como enum `Int` de 0 a 15; ya se consultan al conectar y solo se escriben al elegir color o aplicar un preset con identidad. Confirmar lectura/escritura en X32 Rack real.
@@ -74,7 +76,7 @@ Parcial. La vista Monitor ofrece nivel, Dim, Mono y Mute; Talkback A/B ofrece ni
 
 ### Fase 9 - escenas
 
-Bloqueada. No se envían consultas de escena hasta confirmar cómo decodificar número, nombre, notas y escena actual. No existen comandos de cargar, guardar ni borrar escena.
+Parcial. La pestaña Escenas consulta `/showdump` solo cuando el usuario pulsa Leer escenas o entra en la pestaña. El hilo de red decodifica el sobre X32node y la UI muestra slots, nombre y notas; la selección de una fila es local y no carga ni escribe nada en la mesa. `/-show/prepos/current` se presenta únicamente como índice resaltado, tal como lo define la referencia; no se etiqueta como escena activa. La escena activa no está confirmada y puede no reportarse (incluido un posible `-1`). La respuesta puede generar muchos datagramas y sufrir pérdidas por UDP, por lo que la lectura no se ejecuta automáticamente al conectar y se recomienda Ethernet. `cargo build --release` termina sin errores ni warnings nuevos. No probado en mesa real: comprobar que la Rack responde al `/showdump`, que nombre/notas se interpretan correctamente y que la lista llega completa.
 
 ### Fase 10 - GR/RTA
 

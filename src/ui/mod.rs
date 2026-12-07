@@ -3,6 +3,7 @@ use crate::osc::*;
 use crate::presets::*;
 use crate::theme::{self, *};
 use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, RichText, Stroke, Vec2};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -54,6 +55,46 @@ fn level_raw_from_db(db: f32) -> f32 {
     } else {
         (db + 30.0) / 40.0
     }
+}
+
+fn parse_quoted_field(input: &str) -> Option<(String, &str)> {
+    let input = input.trim_start();
+    if !input.starts_with('"') { return None; }
+    let mut value = String::new();
+    let mut escaped = false;
+    for (offset, character) in input.char_indices().skip(1) {
+        if escaped {
+            value.push(character);
+            escaped = false;
+        } else if character == '\\' {
+            escaped = true;
+        } else if character == '"' {
+            return Some((value, &input[offset + character.len_utf8()..]));
+        } else {
+            value.push(character);
+        }
+    }
+    None
+}
+
+fn parse_showdump_node(payload: &str) -> (Option<String>, Vec<SceneInfo>) {
+    let mut show_name = None;
+    let mut scenes = Vec::new();
+    for line in payload.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if let Some(fields) = line.strip_prefix("/-show/showfile/show ") {
+            show_name = parse_quoted_field(fields).map(|(name, _)| name);
+            continue;
+        }
+        let Some(fields) = line.strip_prefix("/-show/showfile/scene/") else { continue };
+        let Some((index_text, fields)) = fields.split_once(' ') else { continue };
+        if index_text.len() != 3 { continue; }
+        let Ok(index) = index_text.parse::<usize>() else { continue };
+        if index > 99 { continue; }
+        let Some((name, fields)) = parse_quoted_field(fields) else { continue };
+        let Some((notes, _)) = parse_quoted_field(fields) else { continue };
+        scenes.push(SceneInfo { index, name, notes });
+    }
+    (show_name, scenes)
 }
 
 fn meter_db(value: f32) -> Option<f32> {
@@ -130,6 +171,12 @@ pub(super) struct X32App {
     discovery_status: String,
     monitor_state: MonitorState,
     talkback_paths: [TalkbackPathState; 2],
+    scene_entries: BTreeMap<usize, SceneInfo>,
+    scene_show_name: Option<String>,
+    scene_highlighted_index: Option<i32>,
+    selected_scene_index: Option<usize>,
+    scene_loading: bool,
+    scene_last_reply: Option<Instant>,
     layer: Layer,
     send_bus: usize,
     sends_on_fader: bool,
@@ -198,6 +245,12 @@ impl X32App {
             discovery_status: String::new(),
             monitor_state: MonitorState::new(),
             talkback_paths: [TalkbackPathState::new(), TalkbackPathState::new()],
+            scene_entries: BTreeMap::new(),
+            scene_show_name: None,
+            scene_highlighted_index: None,
+            selected_scene_index: None,
+            scene_loading: false,
+            scene_last_reply: None,
             layer: Layer::Inputs,
             send_bus: 1,
             sends_on_fader: false,
@@ -241,6 +294,18 @@ impl X32App {
     }
 
     fn apply_message(&mut self, path: &str, value: OscValue) {
+        if path == "node" {
+            if let OscValue::String(payload) = &value {
+                let (show_name, scenes) = parse_showdump_node(payload);
+                if let Some(name) = show_name { self.scene_show_name = Some(name); }
+                for scene in scenes { self.scene_entries.insert(scene.index, scene); }
+                self.scene_last_reply = Some(Instant::now());
+            }
+        } else if path == "/-show/prepos/current" {
+            if let OscValue::Int(index) = &value {
+                self.scene_highlighted_index = Some(*index);
+            }
+        }
         match path {
             "/config/solo/level" => if let OscValue::Float(level) = &value { self.monitor_state.level = level.clamp(0.0, 1.0); self.monitor_state.level_seen = true; },
             "/config/solo/dim" => if let OscValue::Int(on) = &value { self.monitor_state.dim = *on != 0; self.monitor_state.dim_seen = true; },
@@ -484,6 +549,84 @@ impl X32App {
             });
             ui.add_space(8.0);
         }
+    }
+
+    fn request_scenes(&mut self) {
+        self.scene_entries.clear();
+        self.scene_show_name = None;
+        self.scene_highlighted_index = None;
+        self.selected_scene_index = None;
+        self.scene_loading = self.online;
+        self.scene_last_reply = Some(Instant::now());
+        if self.online { let _ = self.commands.send(Command::RequestScenes); }
+    }
+
+    fn scenes_ui(&mut self, ui: &mut egui::Ui) {
+        if self.scene_loading && self.scene_last_reply.is_some_and(|last| last.elapsed() > Duration::from_millis(700)) {
+            self.scene_loading = false;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(RichText::new("Escenas del show").color(theme().text_main));
+            if ui.add_enabled(self.online, egui::Button::new("Leer escenas de la mesa")).clicked() {
+                self.request_scenes();
+            }
+        });
+        ui.label(RichText::new("Solo lectura. Seleccionar una fila aquí no carga ni cambia la escena de la mesa.").color(theme().text_secondary));
+        ui.label(RichText::new("La consulta puede devolver muchos datagramas; se recomienda Ethernet.").color(theme().warning));
+        ui.add_space(8.0);
+        if !self.online {
+            ui.label(RichText::new("Conecta con la mesa para leer el show.").color(theme().warning));
+            return;
+        }
+        if self.scene_loading {
+            ui.label("Recibiendo información del show…");
+        } else if let Some(name) = &self.scene_show_name {
+            ui.label(RichText::new(format!("Show: {name}")).strong().color(theme().accent_text));
+        } else if self.scene_entries.is_empty() {
+            ui.label("Pulsa «Leer escenas de la mesa» para consultar la lista.");
+        }
+        if let Some(index) = self.scene_highlighted_index {
+            if index >= 0 {
+                ui.label(format!("Índice resaltado por la mesa: {index:03}"));
+            } else {
+                ui.label("La mesa no informa de un índice resaltado.");
+            }
+        }
+        ui.label(RichText::new("La referencia OSC identifica este valor como la fila resaltada en la vista Scenes; no confirma por sí solo qué escena está cargada.").size(text_size(12.0)).color(theme().text_secondary));
+        ui.add_space(8.0);
+
+        if self.scene_entries.is_empty() && !self.scene_loading {
+            if self.scene_show_name.is_some() {
+                ui.label("El show respondió, pero no contiene escenas guardadas.");
+            }
+            return;
+        }
+        let selected = self.selected_scene_index;
+        let mut clicked_index = None;
+        let scene_rows: Vec<_> = self.scene_entries.values().cloned().collect();
+        ui.columns(2, |columns| {
+            columns[0].set_min_width(260.0);
+            egui::ScrollArea::vertical().max_height(430.0).show(&mut columns[0], |ui| {
+                for scene in &scene_rows {
+                    let label = format!("{:03}  {}", scene.index, scene.name);
+                    if ui.selectable_label(selected == Some(scene.index), label).clicked() {
+                        clicked_index = Some(scene.index);
+                    }
+                }
+            });
+            columns[1].vertical(|ui| {
+                if let Some(scene) = selected.and_then(|index| self.scene_entries.get(&index)) {
+                    ui.heading(format!("{:03} · {}", scene.index, scene.name));
+                    ui.label("Notas");
+                    Frame::new().fill(theme().surface).stroke(Stroke::new(1.0, theme().outline)).inner_margin(12.0).show(ui, |ui| {
+                        ui.label(if scene.notes.trim().is_empty() { "Sin notas" } else { scene.notes.as_str() });
+                    });
+                } else {
+                    ui.label("Selecciona una escena para consultar sus notas.");
+                }
+            });
+        });
+        if let Some(index) = clicked_index { self.selected_scene_index = Some(index); }
     }
 
     fn rename_window(&mut self, ctx: &egui::Context) {
@@ -870,6 +1013,13 @@ impl eframe::App for X32App {
                     if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Monitor.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
                         self.layer = Layer::Monitor;
                     }
+                    let selected = self.layer == Layer::Scenes;
+                    let fill = if selected { theme().accent } else { theme().surface };
+                    let text_color = if selected { theme().on_accent } else { theme().text_secondary };
+                    if ui.add_sized([118.0, 48.0], egui::Button::new(RichText::new(Layer::Scenes.label()).size(text_size(13.0)).strong().color(text_color)).fill(fill).stroke(Stroke::new(1.0, theme().outline_bright)).corner_radius(14)).clicked() {
+                        self.layer = Layer::Scenes;
+                        self.request_scenes();
+                    }
                 });
             });
             });
@@ -1004,7 +1154,9 @@ impl eframe::App for X32App {
             }
             });
 
-            if self.layer == Layer::Monitor {
+            if self.layer == Layer::Scenes {
+                egui::ScrollArea::vertical().show(ui, |ui| self.scenes_ui(ui));
+            } else if self.layer == Layer::Monitor {
                 egui::ScrollArea::vertical().show(ui, |ui| self.monitor_ui(ui));
             } else if self.layer == Layer::FxRack {
                 egui::ScrollArea::vertical().show(ui, |ui| self.fx_rack_ui(ui));

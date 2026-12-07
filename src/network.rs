@@ -158,6 +158,13 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                     request_fx_slot(sock, address, slot);
                 }
             }
+            Ok(Command::RequestScenes) => {
+                if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
+                    // Read-only: list show metadata and request the highlighted index.
+                    send_packet(sock, address, "/showdump", None);
+                    send_packet(sock, address, "/-show/prepos/current", None);
+                }
+            }
             Ok(Command::SetFxType(slot, effect_type)) => {
                 if (1..=FX_ENGINES).contains(&slot) {
                     if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
@@ -183,7 +190,11 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                         if let Some(info) = decode_xinfo(&buffer[..length], &source.ip().to_string()) {
                             let _ = events.send(Event::MixerInfo(info));
                         }
-                        if let Some((path, value)) = decode_osc(&buffer[..length]) {
+                        let decoded = decode_osc(&buffer[..length]).or_else(|| {
+                            decode_x32_node(&buffer[..length])
+                                .map(|payload| ("node".to_owned(), OscValue::String(payload)))
+                        });
+                        if let Some((path, value)) = decoded {
                             waiting_since = None;
                             last_response = Some(Instant::now());
                             if reconnecting {
