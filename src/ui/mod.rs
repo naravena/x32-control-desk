@@ -111,6 +111,10 @@ pub(super) struct X32App {
     port: String,
     status: String,
     online: bool,
+    mixer_info: Option<MixerInfo>,
+    discovered_mixers: Vec<MixerInfo>,
+    selected_discovered_mixer: Option<usize>,
+    discovery_status: String,
     layer: Layer,
     send_bus: usize,
     sends_on_fader: bool,
@@ -173,6 +177,10 @@ impl X32App {
             port: DEFAULT_PORT.to_string(),
             status: "Desconectada".into(),
             online: false,
+            mixer_info: None,
+            discovered_mixers: Vec::new(),
+            selected_discovered_mixer: None,
+            discovery_status: String::new(),
             layer: Layer::Inputs,
             send_bus: 1,
             sends_on_fader: false,
@@ -201,6 +209,16 @@ impl X32App {
                     self.online = online;
                 }
                 Event::Message(path, value) => self.apply_message(&path, value),
+                Event::MixerInfo(info) => self.mixer_info = Some(info),
+                Event::Discovered(mixers) => {
+                    self.discovery_status = if mixers.is_empty() {
+                        "No se encontraron mesas en la red local".into()
+                    } else {
+                        format!("{} mesa(s) encontrada(s)", mixers.len())
+                    };
+                    self.discovered_mixers = mixers;
+                    self.selected_discovered_mixer = None;
+                }
             }
         }
     }
@@ -365,6 +383,7 @@ impl X32App {
     fn connect(&mut self) {
         let host = self.host.trim().to_string();
         save_last_host(&host);
+        self.mixer_info = None;
         let port = self.port.trim().parse::<u16>().unwrap_or(DEFAULT_PORT);
         let _ = self.commands.send(Command::Connect(host, port));
         self.online = false;
@@ -529,7 +548,9 @@ impl eframe::App for X32App {
                                 .color(theme().text_main),
                         );
                         ui.label(
-                            RichText::new("MIXER · OSC / ETHERNET")
+                            RichText::new(self.mixer_info.as_ref()
+                                .map(|info| format!("{} · FW {}", info.model, info.firmware))
+                                .unwrap_or_else(|| "MIXER · OSC / ETHERNET".into()))
                                 .size(text_size(13.0))
                                 .color(theme().text_secondary),
                         );
@@ -578,6 +599,33 @@ impl eframe::App for X32App {
                         .clicked()
                     {
                         let _ = self.commands.send(Command::Disconnect);
+                        self.mixer_info = None;
+                    }
+                    if ui.add(egui::Button::new("Buscar mesas").corner_radius(8).min_size(Vec2::new(112.0, 42.0)))
+                        .on_hover_text("Buscar X32 en la red local mediante OSC/UDP")
+                        .clicked()
+                    {
+                        self.discovery_status = "Buscando durante 2 segundos…".into();
+                        let _ = self.commands.send(Command::Discover);
+                    }
+                    if !self.discovered_mixers.is_empty() {
+                        let mut selected = self.selected_discovered_mixer.filter(|index| *index < self.discovered_mixers.len());
+                        egui::ComboBox::from_id_salt("discovered_mixers")
+                            .width(230.0)
+                            .selected_text(selected.and_then(|index| self.discovered_mixers.get(index)).map(|info| format!("{} · {}", info.ip, info.name)).unwrap_or_else(|| "Seleccionar mesa encontrada".into()))
+                            .show_ui(ui, |ui| {
+                                for (index, info) in self.discovered_mixers.iter().enumerate() {
+                                    ui.selectable_value(&mut selected, Some(index), format!("{} · {} · {}", info.ip, info.model, info.name));
+                                }
+                            });
+                        if selected != self.selected_discovered_mixer {
+                            self.selected_discovered_mixer = selected;
+                            if let Some(index) = selected {
+                                if let Some(info) = self.discovered_mixers.get(index) {
+                                    self.host = info.ip.clone();
+                                }
+                            }
+                        }
                     }
                     let status_color = if self.online {
                         theme().accent
@@ -591,6 +639,9 @@ impl eframe::App for X32App {
                         status_color,
                     );
                     ui.label(RichText::new(&self.status).size(text_size(14.0)).color(status_color));
+                    if !self.discovery_status.is_empty() {
+                        ui.label(RichText::new(&self.discovery_status).size(text_size(12.0)).color(theme().text_secondary));
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.add_sized([128.0, 44.0], egui::Button::new(RichText::new("Apariencia").size(text_size(14.0)).strong().color(theme().on_accent)).fill(theme().accent).corner_radius(8)).clicked() {
                             self.settings_open = !self.settings_open;

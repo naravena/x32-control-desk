@@ -135,6 +135,24 @@ pub(crate) fn decode_osc(packet: &[u8]) -> Option<(String, OscValue)> {
     Some((address, value))
 }
 
+pub(crate) fn decode_xinfo(packet: &[u8], source_ip: &str) -> Option<MixerInfo> {
+    let mut offset = 0;
+    if read_osc_string(packet, &mut offset)? != "/xinfo" {
+        return None;
+    }
+    if read_osc_string(packet, &mut offset)? != ",ssss" {
+        return None;
+    }
+    let _reported_ip = read_osc_string(packet, &mut offset)?;
+    let name = read_osc_string(packet, &mut offset)?;
+    let model = read_osc_string(packet, &mut offset)?;
+    let firmware = read_osc_string(packet, &mut offset)?;
+    if source_ip.parse::<std::net::Ipv4Addr>().is_err() || model.trim().is_empty() || firmware.trim().is_empty() {
+        return None;
+    }
+    Some(MixerInfo { ip: source_ip.into(), name, model, firmware })
+}
+
 pub(crate) fn send_packet(socket: &UdpSocket, mixer: SocketAddr, address: &str, value: Option<OscValue>) {
     let _ = socket.send_to(&encode_osc(address, value), mixer);
 }

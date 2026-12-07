@@ -1,11 +1,12 @@
 use crate::*;
 use crate::osc::*;
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub(super) fn request_initial_state(socket: &UdpSocket, mixer: SocketAddr, events: &Sender<Event>) {
+    send_packet(socket, mixer, "/xinfo", None);
     send_packet(socket, mixer, "/xremote", None);
     request_all_state(socket, mixer);
     for slot in 1..=FX_ENGINES { request_fx_slot(socket, mixer, slot); }
@@ -27,6 +28,7 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
     let mut last_response: Option<Instant> = None;
     let mut reconnecting = false;
     let mut last_reconnect_attempt: Option<Instant> = None;
+    let mut discovery: Option<(UdpSocket, Instant, Vec<MixerInfo>)> = None;
     let mut buffer = [0_u8; 2048];
 
     loop {
@@ -84,6 +86,29 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
                 last_reconnect_attempt = None;
                 let _ = events.send(Event::Status("Desconectada".into(), false));
             }
+            Ok(Command::Discover) => match UdpSocket::bind("0.0.0.0:0") {
+                Ok(discovery_socket) => {
+                    let _ = discovery_socket.set_nonblocking(true);
+                    match discovery_socket.set_broadcast(true) {
+                        Ok(()) => {
+                            let destination = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::BROADCAST, DEFAULT_PORT));
+                            let packet = encode_osc_args("/xinfo", &[]);
+                            match discovery_socket.send_to(&packet, destination) {
+                                Ok(_) => discovery = Some((discovery_socket, Instant::now(), Vec::new())),
+                                Err(error) => {
+                                    let _ = events.send(Event::Status(format!("No se pudo buscar mesas: {error}"), mixer.is_some()));
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            let _ = events.send(Event::Status(format!("No se pudo activar broadcast UDP: {error}"), mixer.is_some()));
+                        }
+                    }
+                }
+                Err(error) => {
+                    let _ = events.send(Event::Status(format!("No se pudo abrir UDP para buscar: {error}"), mixer.is_some()));
+                }
+            },
             Ok(Command::RequestBusSends(bus)) => {
                 if (1..=BUSES).contains(&bus) {
                     if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
@@ -138,7 +163,10 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
         if let (Some(sock), Some(address)) = (socket.as_ref(), mixer) {
             loop {
                 match sock.recv_from(&mut buffer) {
-                    Ok((length, _source)) => {
+                    Ok((length, source)) => {
+                        if let Some(info) = decode_xinfo(&buffer[..length], &source.ip().to_string()) {
+                            let _ = events.send(Event::MixerInfo(info));
+                        }
                         if let Some((path, value)) = decode_osc(&buffer[..length]) {
                             waiting_since = None;
                             last_response = Some(Instant::now());
@@ -182,6 +210,27 @@ pub(crate) fn network_worker(commands: Receiver<Command>, events: Sender<Event>)
             } else if reconnecting && last_reconnect_attempt.is_some_and(|time| time.elapsed() >= Duration::from_secs(3)) {
                 send_packet(sock, address, "/xinfo", None);
                 last_reconnect_attempt = Some(Instant::now());
+            }
+        }
+
+        if let Some((discovery_socket, started, found)) = discovery.as_mut() {
+            loop {
+                match discovery_socket.recv_from(&mut buffer) {
+                    Ok((length, source)) => {
+                        if let Some(info) = decode_xinfo(&buffer[..length], &source.ip().to_string()) {
+                            if !found.iter().any(|candidate| candidate.ip == info.ip) {
+                                found.push(info);
+                            }
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => break,
+                }
+            }
+            if started.elapsed() >= Duration::from_secs(2) {
+                let results = std::mem::take(found);
+                discovery = None;
+                let _ = events.send(Event::Discovered(results));
             }
         }
     }

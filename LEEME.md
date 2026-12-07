@@ -28,9 +28,10 @@ Las vistas XLR, Aux Out y Ultranet configuran el ruteo de las salidas físicas; 
 1. Ejecuta `Iniciar X32 Control Desk.bat`.
 2. Comprueba que el PC esté en la misma red que la mesa. El PC puede conectarse por Wi-Fi si llega a la red de la X32.
 3. La IP inicial es `192.168.1.113` y el puerto OSC es `10023`.
-4. Pulsa **Conectar**.
+4. Pulsa **Buscar mesas** para recibir equipos que respondan al broadcast OSC, selecciona uno para copiar su IP o introduce la IP manualmente.
+5. Pulsa **Conectar**.
 
-Al conectar, la app solicita el estado de las secciones y activa la suscripción de medidores. Consultar el estado no cambia la mezcla. Al mover un fader, cambiar un envío, pulsar Mute/Solo o editar un ruteo sí se envía el cambio a la mesa.
+Al conectar, la app solicita el estado de las secciones y activa la suscripción de medidores. Consultar el estado no cambia la mezcla. Al mover un fader, cambiar un envío, pulsar Mute/Solo o editar un ruteo sí se envía el cambio a la mesa. Si deja de recibir respuestas durante 5 segundos, muestra "Sin respuesta" y reintenta cada 3 segundos.
 
 ## Compilar
 

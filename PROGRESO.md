@@ -14,7 +14,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 | 3 | Hecha | Añadir atajos, medidores con pico/clip y control global de solo. |
 | 4 | Hecha | Ventanas flotantes de canal, gate, dinamica y EQ reutilizadas dentro del panel fijo derecho con pestañas; EQ de bus conserva su ventana propia. |
 | 5 | Hecha | Editar nombre y color de canales; presets completos pueden incluir nombre y color. |
-| 6 | Parcial | Persistir IP, detectar desconexión y reconectar; descubrimiento y parser quedan pendientes. |
+| 6 | Hecha | Buscar mesas por broadcast, guardar IP, detectar pérdida de respuesta, reconectar y mostrar modelo/firmware. |
 | 7 | Parcial | Activar AccessKit, etiquetas, foco y gestos EQ; falta validación con lector de pantalla Windows. |
 | 8 | Bloqueada | Monitor/Talkback sin rutas, valores y mapa de destinos suficientemente confirmados. |
 | 9 | Bloqueada | Escenas solo lectura sin formato de respuesta/escena actual confirmado. |
@@ -25,7 +25,7 @@ Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen co
 
 Referencia consultada: protocolo no oficial X32/M32 de Patrick-Gilles Maillot, https://github.com/pmaillot/X32-Behringer y https://sites.google.com/site/patrickmaillot/x32. No se activan controles con rutas o formatos dudosos.
 
-- `/xinfo`: consulta de identificación documentada. Se usa solo para comprobar respuesta/reconexión. Formato de modelo y firmware no implementado.
+- `/xinfo`: consulta de identificación documentada en el código de referencia de Patrick-Gilles Maillot. El descubrimiento interpreta la respuesta OSC `,ssss` como IP, nombre, modelo y firmware; se usa solo para consultar y reconectar.
 - `/config/mute/[1..6]`: ruta documentada; lectura inicial y alternancia local implementadas, pendientes de probar en la Rack.
 - `/config/talk/...` y `/config/solo/...`: candidatas para fase 8; latch, destino por bus, rango y ciertos valores de lectura/escritura por verificar. No se usan.
 - `/showdump` y `/-show/showfile/scene/...`: candidatas para escenas; formato de respuesta, notas y escena activa por verificar. No se usan.
@@ -61,7 +61,7 @@ Hecha. Edición de nombre por doble clic, Enter confirma, Esc cancela y límite 
 
 ### Fase 6 - conexión
 
-Última IP persistente, banner offline, estado Sin respuesta después de 5 s y reintento `/xinfo` cada 3 s. Al volver respuesta se pide estado/medidores. Descubrimiento broadcast y lectura de modelo/firmware bloqueados por falta de formato y broadcast por adaptador confirmados. Probar desconexión, recuperación y persistencia de IP.
+Hecha. Última IP persistente; botón Buscar mesas usa broadcast UDP `255.255.255.255:10023` durante 2 s y recoge respuestas `/xinfo`, mostrando IP/nombre/modelo/firmware para rellenar la IP al elegir una mesa. El parser exige la dirección `/xinfo`, tags `,ssss`, IP de origen IPv4 y modelo/firmware no vacíos. La cabecera muestra modelo y firmware tras conectar. Banner offline; Sin respuesta a los 5 s y nuevo `/xinfo` cada 3 s; cuando llega respuesta se solicita de nuevo el estado y los medidores. `cargo build --release` termina sin errores ni warnings. No probado en mesa real ni en una LAN con varias tarjetas/firewall; verificar descubrimiento, IP, nombre/modelo/firmware y desconexión/reconexión.
 
 ### Fase 7 - accesibilidad
 

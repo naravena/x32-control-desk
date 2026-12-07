@@ -4,7 +4,7 @@ Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que exist
 
 | Area de X32-Edit | Estado en Control Desk | Alcance actual / pendiente |
 |---|---|---|
-| Conexion | Implementado, sin verificar en mesa real | Conexion OSC/UDP a una mesa por IP, ultima IP persistente y reconexion automatica. Descubrimiento broadcast y lectura de modelo/firmware pendientes. |
+| Conexion | Implementado, sin verificar en mesa real | Conexion OSC/UDP a una mesa por IP, ultima IP persistente, busqueda broadcast con `/xinfo`, seleccion por IP/nombre y lectura de modelo/firmware. Estado sin respuesta y reconexion automatica. |
 | Trabajo offline | Parcial | Se pueden preparar controles de canal y guardar presets locales. Aun no hay editor offline completo de escenas con todos los parametros. |
 | Canales: mezcla | Implementado, sin verificar en mesa real | Fader con envio final al soltar, rueda y reset; mute, solo, medidor, envios a buses, panorama con reset y atajos de teclado. |
 | Canales: procesado | Implementado, sin verificar en mesa real | Trim digital, polaridad, gate, dinamica/compresor, HPF y EQ. El EQ incluye curva orientativa, puntos arrastrables, rueda para Q, doble clic para ganancia 0 dB y presets locales. |

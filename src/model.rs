@@ -22,6 +22,7 @@ pub(crate) enum OscValue {
 pub(crate) enum Command {
     Connect(String, u16),
     Disconnect,
+    Discover,
     RequestBusSends(usize),
     RequestEq(usize),
     RequestChannelProcessing(usize),
@@ -35,6 +36,16 @@ pub(crate) enum Command {
 pub(crate) enum Event {
     Status(String, bool),
     Message(String, OscValue),
+    MixerInfo(MixerInfo),
+    Discovered(Vec<MixerInfo>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct MixerInfo {
+    pub(crate) ip: String,
+    pub(crate) name: String,
+    pub(crate) model: String,
+    pub(crate) firmware: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
