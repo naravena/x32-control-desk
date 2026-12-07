@@ -16,7 +16,7 @@ Fase 0 hecha. `cargo build --release` finalizó sin warnings. No se conectó ni 
 | 7 | hecha parcialmente | Activar AccessKit, etiquetas accesibles, foco visible e interacción EQ por rueda/doble clic; revisar con lector de pantalla. |
 | 8 | bloqueada | No se añadieron controles de Monitor/Talkback: faltan formatos de valores y mapa de destinos confirmados para la Rack. |
 | 9 | bloqueada | No se añadió lectura de escenas: falta confirmar el formato de respuesta y cómo identificar la escena actual sin comandos de escritura. |
-| 10 | pendiente | Decodificar GR solo con bloque confirmado; RTA queda deshabilitado si no se verifica su payload. |
+| 10 | bloqueada | No se activaron GR ni RTA: el bloque de medidores y su empaquetado no están confirmados con índices/escala verificables. |
 | 11 | pendiente | Aplicar roles semánticos, superficies, interacción por rueda/reset, animaciones, cambios externos y barra de estado. |
 
 ## Registro de ejecución
@@ -98,3 +98,7 @@ No se ha hecho ninguna escritura ni prueba de conexión a la X32 en esta sesión
 ### Fase 9 bloqueada
 - No se suscribió ni se consultó `/showdump` o rutas `/-show/...`: sus formatos de respuesta y semántica para número, nombre, notas y escena actual no quedaron verificados. No se añadieron comandos de carga, guardado ni borrado.
 - No se envió OSC ni se cambió la mesa. Verificar el formato de volcado de escenas y la consulta de escena activa contra la referencia/firmware antes de implementar el visor.
+### Fase 10 bloqueada
+- No se decodificó GR del bloque `/meters/16`: aunque hay referencias a campos empaquetados, no quedó confirmado el índice exacto por canal/compresor/gate ni la escala para la X32 Rack. No se dibuja GR para evitar indicar una reducción inexistente o invertida.
+- RTA no implementado ni suscrito. `/meters/15` y las rutas de selección de fuente siguen por verificar; no se conoce de forma fiable el empaquetado, número de bandas ni escala. Tampoco se añadieron comandos de suscripción.
+- No se enviaron comandos OSC ni se cambió la mezcla. Verificar los bloques y su contrato con documentación de protocolo/firmware antes de habilitar estas vistas.
