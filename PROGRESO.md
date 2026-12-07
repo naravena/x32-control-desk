@@ -87,3 +87,6 @@ Parcial. Theme mantiene roles danger/warning/success/selection/neutral. En oscur
 ## Verificación pendiente en mesa real
 
 No se probó ninguna comunicación con la X32 en esta sesión. Revisar por riesgo: ruteos y salidas; fader, envíos y panorama; mute/solo y mute groups; EQ, gate/dinámica y presets; desconexión/reconexión y valores de estado. Confirmar modelo/firmware cuando se implemente el parser.
+### Prueba de red de esta ejecucion
+
+Se ejecuto `target/release/x32-control-desk.exe --probe 192.168.1.113` en modo de solo lectura. No hubo respuesta UDP en 3 segundos. La prueba solo consulta estado y solicita medidores; no envia parametros de mezcla. No se puede confirmar si el timeout se debe a la mesa apagada, la red o el firewall de este entorno. Repetir desde el PC que comparte red con la Rack y comprobar permiso de entrada UDP en Firewall de Windows.
