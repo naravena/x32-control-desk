@@ -2,24 +2,22 @@
 
 ## Migración v2 — estado actual
 
-Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo conservado en legacy, shell HTML/TypeScript estricto derivado de la referencia y Bun 1.4.5 fijado. El diseño original queda intacto y no se importa su JS simulado. No hay mezcla, red, Tauri ni DEMO funcional nuevos. Las fases v2 son independientes de las fases 0–11 históricas descritas más abajo.
+Estado actual: Fase 0 completa; entregas 1–6 con avances compilables pero **sin aceptación total**. Mezcla básica, FX flotantes conocidos, Monitor/configuración Talkback, Show lectura y bridge autenticado/binario están implementados. Faltan funciones y comprobaciones de paridad indicadas por control. Legacy, BAT, diseño original y datos se conservan; simulador nunca equivale a hardware verificado.
 
 | Fase v2 | Estado |
 |---|---|
-| 0 — Base, referencia y Bun | Completada; revisión antes de Fase 1 |
+| 0 — Base, referencia y Bun | Completada en c2ab07e |
 | 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
 | 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
-| 3 — Tauri Windows | IPC y build Windows implementados; descubrimiento y binario de medidores pendientes |
+| 3 — Tauri Windows | IPC y build Windows/binario implementados; descubrimiento y GUI real pendientes |
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
 | 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
 | 4D — Show Control | Lectura manual implementada; operaciones por firmware no acreditadas bloqueadas |
 | 5 — Bridge/web/iOS | Bridge autenticado, proyección IEM y binario; Safari/QR/multirrol y PWA completa pendientes |
-| 6 — Android/CI | Pendiente |
+| 6 — Android/CI | CI/Windows preparado; Android bloqueado por SDK/NDK/proyecto generado, aceptación física pendiente |
 
-HEAD de partida: `08acc0e`. El commit de cierre es el que contiene esta entrada
-(`Fase 0: Prepara migración y Bun`); consultar `git log -1` para su hash final.
-Rama de trabajo aislada por el host: `agents/lee-agents-md-y-el-apartado-migracio-n`.
+HEAD base de esta continuación: `c2ab07e`. Cierres: F1 `e542c52`, F2 `0369f77`, F3 `e77d0a2`, 4A `e483d08`, 4B `78495b7`, 4C `9d27e4d`, 4D `d4318b7`, F5 `1b3254a`; F6 es el commit que contiene esta entrada (consultar git log -1). Push verificado hasta F5. Rama: `agents/lee-agents-md-y-el-apartado-migracio-n`.
 ### Autorización de continuidad (usuario, 2026-12-08)
 
 El usuario autoriza ejecutar **todas las fases pendientes en orden**, incluidas
@@ -30,7 +28,7 @@ Conservar cambios ajenos, legacy y BAT; sin escrituras de prueba sobre hardware,
 tags ni releases. Si falla push, conservar commits y continuar localmente sin
 reintentar sin información nueva. Registrar verificaciones físicas, firmas y
 credenciales pendientes y continuar trabajo independiente. No declarar completas
-fases que solo tengan fronteras o placeholders. Siguiente acción: Fase 1.
+fases que solo tengan fronteras o placeholders. Siguiente acción tras esta entrega: cerrar faltantes de software de F1/F2 (presets editables, procesado/envíos y eventos ordenados), después completar verificaciones de plataforma cuando estén disponibles. No se revoca la autorización de continuidad.
 
 Comprobaciones Fase 0: frozen install, typecheck (browser y herramientas separados),
 lint, build y test UI correctos (1 prueba, 6 aserciones); error temporal de tipo
@@ -48,7 +46,32 @@ No se han añadido rutas OSC activas. No se han leído/escrito datos de usuario,
 ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
-### Matriz inicial de paridad v2
+### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
+
+### Fase 6 — cadena de plataforma y CI
+
+CLI Tauri 2.13.0 fijado con Bun/lockfile y scripts desktop/android. Build Windows
+mediante CLI correcto; custom-protocol declarado explícitamente para embebido
+estático de producción. Android init --ci --skip-targets-install falla con
+«Android SDK not found», sin ANDROID_HOME/NDK_HOME ni target Android instalado.
+No se fabrica proyecto Android/permiso/APK sin SDK. Java 17 y adb existen, no
+equivalen a SDK/NDK. Firma y prueba Android sin PC/Rack siguen bloqueadas.
+Guardas móviles cierran sesión al suspender; no se promete segundo plano.
+Preferencias visuales versionadas solo en localStorage, sin credenciales;
+esquema separado de DOM y comprobado ante datos no finitos. Presentación no
+escribe mezcla; gestos cancelados al ocultar y snapshot fresco al volver.
+CI separa UI y core Linux en paralelo, Windows depende de dist del mismo SHA;
+cachés Bun por SO/arquitectura/versión/lock y Cargo por toolchain/target/lock.
+Builds Windows/bridge/legacy sin publicar, checksums y duración medida en CI;
+no APK anunciado. Workflow remoto y artefactos reales todavía por comprobar.
+Docs de plataformas actualizados, legacy/BAT y datos conservados. No tags/releases.
+Puertas locales: frozen install, tipos browser/herramientas, lint, build y 7
+pruebas Bun (18 aserciones) correctas; fmt/clippy workspace y todas las pruebas
+Rust correctas. CLI Windows debug y build custom-protocol estático correctos.
+YAML parseado con Bun; jobs y dependencia dist presentes. CI remota de F5
+consultada por API GitHub en curso (herramienta conectada sin respuesta), no
+se afirma éxito remoto antes de comprobarlo. Se continúa cerrando faltantes
+de software independientes; las fases parciales no se declaran completas.
 
 ### Fase 5 — bridge y web
 
@@ -157,15 +180,22 @@ No se amplía a GEQ/compresores, 5–8, inserts/bypass o enums sin catálogo
 acreditado; esa parte de 4B queda pendiente de documentación, no acreditada por
 el sim. Curvas físicas preservadas en core, UI no inventa unidades.
 
-| Función actual | Legacy conservado | v2 Fase 0 |
+### Matriz actual por control (ninguno verificado físicamente aquí)
+
+| Control | Implementado v2 | Pendiente |
 |---|---|---|
-| Conexión, descubrimiento y probe OSC | Sí; sin cambios | Pendiente, sin red |
-| Mezcla, mute/solo, envíos, grupos y medidores | Sí | Pendiente, controles inactivos |
-| EQ, gate, dinámica, FX, ruteo, Monitor/RTA | Sí; límites históricos vigentes | Pendiente |
-| Escenas de solo lectura y Talkback limitado | Sí; sin ampliar permisos | Pendiente |
-| Presets y ajustes locales | Sí; rutas y archivos intactos | Sin acceso a datos |
-| Tema/navegación Fluent de referencia | Original intacto | Shell, claro/oscuro; sin funciones simuladas |
-| CLI/sim/bridge independientes | No existían | Fronteras mínimas, bridge apagado |
+| Conexión manual/DEMO y CLI probe | Sí, Tokio/IPC/bridge | Descubrimiento, firmware UI y GUI real |
+| Fader/mute/solo, Main, MG y DCA | Sí, estado individual y absoluto | Dos punteros en navegador/dispositivo |
+| Envios/pan/EQ/Gate/Dinámica | Dominio extraído, sin UI funcional | Integración sesión/UI y curva EQ |
+| Nombres/colores | Core tipado | Editor UI |
+| Medidores | Latest 1/2, IPC raw, WS y canvas entradas | GR/salidas/RTA visible, pico/clip |
+| FX | Parámetros flotantes conocidos 1–4 | Enums/catálogo 5–8/inserts/bypass y unidades físicas UI |
+| Monitor/Talkback | Monitor + configuración A/B | Activación/destinos y utilidades no acreditadas |
+| Show | Lectura manual | Operaciones sensibles por firmware |
+| Headamp/routing | Guardas sin escritura sensible | Mapa físico/firmware acreditado |
+| Presets | JSON versionado, ruta inyectada, TSV conservado | Importación editable y UX de sobrescritura/import-export |
+| Preferencias | Tema/tamaños/reducción persistentes | Visual/DPI/accesibilidad |
+| Plataformas | Windows build/IPC, bridge x64 | Android SDK/NDK/proyecto/APK, Safari iOS, firmas |
 
 ## Histórico de la versión egui
 

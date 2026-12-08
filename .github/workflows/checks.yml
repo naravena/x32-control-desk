@@ -1,35 +1,87 @@
-name: Comprobaciones v2 y legacy
+name: Comprobaciones v2 y artefactos de prueba
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: windows-latest
+  ui:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('.bun-version') }}-${{ hashFiles('ui/bun.lock') }}
+      - name: UI frozen, tipos, lint, test y dist
+        working-directory: ui
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run lint
+          bun run test
+          time bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist-${{ github.sha }}
+          path: ui/dist
+          if-no-files-found: error
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Instalar UI reproducible
-        working-directory: ui
-        run: bun install --frozen-lockfile
-      - name: Tipos
-        working-directory: ui
-        run: bun run typecheck
-      - name: Lint
-        working-directory: ui
-        run: bun run lint
-      - name: Pruebas UI
-        working-directory: ui
-        run: bun run test
-      - name: Bundle estático
-        working-directory: ui
-        run: bun run build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-linux-x64
       - run: cargo fmt --check
+      - run: cargo clippy --workspace --exclude x32-desktop --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --exclude x32-desktop --locked
+  windows:
+    needs: [ui, core]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui-dist-${{ github.sha }}
+          path: ui/dist
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-x64
+          workspaces: |
+            . -> target
+            legacy -> target
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Mantener egui funcional
-        run: cargo build --manifest-path legacy/Cargo.toml --release --locked
+      - name: Builds de prueba Windows x64 sin publicar
+        shell: pwsh
+        run: |
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          cargo build --release --locked -p x32-desktop -p x32-bridge --features x32-desktop/custom-protocol
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --manifest-path legacy/Cargo.toml --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $timer.Stop()
+          "Builds Windows/bridge/legacy: $($timer.ElapsedMilliseconds) ms" >> $env:GITHUB_STEP_SUMMARY
+          Get-FileHash target/release/x32-desktop.exe,target/release/x32-bridge.exe,legacy/target/release/x32-control-desk.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content checksums.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-sin-firma-${{ github.sha }}
+          path: |
+            target/release/x32-desktop.exe
+            target/release/x32-bridge.exe
+            legacy/target/release/x32-control-desk.exe
+            checksums.sha256
+          if-no-files-found: error
+  android-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dependencia Android explícita
+        run: echo 'APK bloqueado hasta generar y validar src-tauri/gen/android con SDK/NDK reales. No se publica ni se fabrica un APK.' >> "$GITHUB_STEP_SUMMARY"

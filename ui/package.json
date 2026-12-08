@@ -4,6 +4,10 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "scripts": {
+    "desktop:dev": "cd .. && bun ui/node_modules/@tauri-apps/cli/tauri.js dev",
+    "desktop:build": "cd .. && bun ui/node_modules/@tauri-apps/cli/tauri.js build --no-bundle",
+    "android:init": "cd .. && bun ui/node_modules/@tauri-apps/cli/tauri.js android init",
+    "android:build": "cd .. && bun ui/node_modules/@tauri-apps/cli/tauri.js android build",
     "dev": "bun --hot tools/dev.ts",
     "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.tools.json",
     "lint": "oxlint --deny-warnings src tools",
@@ -11,6 +15,7 @@
     "build": "bun tools/build.ts"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
     "@types/bun": "1.4.5",
     "oxlint": "1.97.0"
   }

@@ -145,6 +145,17 @@ pub fn run() {
         ]);
     let result = tauri::Builder::default()
         .manage(Mutex::new(Host::default()))
+        .on_window_event(|window, event| {
+            #[cfg(mobile)]
+            if matches!(event, tauri::WindowEvent::Suspended) {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    app.state::<Mutex<Host>>().lock().await.close();
+                });
+            }
+            #[cfg(not(mobile))]
+            let _ = (window, event);
+        })
         .invoke_handler(move |invoke| {
             if !valid_version(invoke.message.payload()) {
                 invoke.resolver.reject("Versión de contrato incompatible");

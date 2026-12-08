@@ -1,5 +1,8 @@
 # Mapa de funciones de X32 Control Desk
 
+**Las tablas históricas siguientes describen egui, no la paridad de v2.**
+Consulta la sección «Migración v2 — estado de soporte» y PROGRESO.md para v2.
+
 Estado de la aplicacion Rust para X32 Rack. **Implementado** significa que existe interfaz y envio/lectura OSC; la comunicacion con la mesa aun debe verificarse en el equipo real.
 
 | Area de X32-Edit | Estado en Control Desk | Alcance actual / pendiente |
@@ -46,3 +49,15 @@ La compilacion release termina correctamente. No se ha conectado ni probado esta
 Fase 11 implementada: roles de color semánticos, contraste adaptado para nombres y puntos EQ con color de canal, transiciones, barra fija, cambios externos resaltados unos 400 ms y rueda para todos los sliders numéricos. Shift afina y Ctrl amplía el paso. El reconocimiento de cambios externos correlaciona eco OSC por ruta/valor en una ventana de 750 ms; requiere validación con la mesa y puede clasificar mal respuestas cuantizadas o tardías.
 
 En ajustes se puede cambiar entre tema oscuro/claro, reducir animaciones y modificar escala de interfaz, tamano de texto, ancho de pista, tamano del fader, boton y pomo. El selector de color usa las rutas y valores documentados en la referencia OSC; falta probarlo con una X32 Rack real. La vista Monitor expone nivel, Dim, Mono y Mute, y Talkback A/B expone nivel, atenuación y latch. La activación y los destinos por bus continúan deshabilitados hasta verificar el contrato OSC en la mesa.
+# Migración v2 — estado de soporte
+
+La lista histórica siguiente corresponde a egui, que se conserva intacto en
+legacy y mediante el BAT. No significa que las fases v2 estén aceptadas.
+V2 dispone de mezcla básica observada, FX flotantes conocidos 1–4, Monitor y
+configuración Talkback, Show de solo lectura y bridge con permisos por bus.
+Pendientes: EQ/Gate/Dinámica/envíos en la UI v2, routing físico/preamp resuelto,
+catálogo FX ampliado, operaciones Show y utilidades no acreditadas.
+No se prueba phantom, recall, oscilador ni routing sobre hardware.
+Windows x64 compila; Android bloqueado por SDK/NDK/proyecto generado; iOS requiere
+bridge y prueba Safari real. Legacy conserva las funciones que aún faltan en v2.
+Detalles y comandos vigentes en [LEEME.md](LEEME.md) y [PROGRESO.md](PROGRESO.md).

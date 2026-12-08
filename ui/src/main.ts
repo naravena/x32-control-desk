@@ -1,6 +1,8 @@
 import {PlatformTransport} from "./desk-transport";
 import {Store} from "./store";
 import {decodeMeter} from "./meters";
+import {loadPreferences,applyPreferences} from "./preferences";
+const preferences = loadPreferences(); applyPreferences(preferences);
 import {key, strip} from "./components";
 import type {StripView} from "./components";
 import type {CoreWrite, SessionMode} from "./types/contract";
@@ -13,7 +15,7 @@ const fxInputs = new Map<string, HTMLInputElement>(); let fxSignature = "";
 const utilityInputs = new Map<string, HTMLInputElement>();
 let sceneSignature = "";
 const failed = (error: unknown): void => {const toast = document.querySelector<HTMLElement>("#toast"); if (toast) {toast.textContent = error instanceof Error ? error.message : "Solicitud rechazada"; toast.classList.add("show"); setTimeout(() => toast.classList.remove("show"), 5000);}};
-async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected) throw new Error("Sin estado observado"); await transport.write({...command, sessionId: session.sessionId});}
+async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected || document.hidden) throw new Error("Sin estado observado o vista suspendida"); await transport.write({...command, sessionId: session.sessionId});}
 function button(text: string, action: () => void): HTMLButtonElement {const result = document.createElement("button"); result.className = "button"; result.textContent = text; result.addEventListener("click", action); return result;}
 function render(): void {
   if (!content) return;
@@ -91,9 +93,16 @@ async function refresh(): Promise<void> {
 }
 for (const nav of document.querySelectorAll<HTMLButtonElement>("[data-action=nav]")) {nav.disabled = false; nav.addEventListener("click", () => {view = nav.dataset["view"] ?? "Mezclador"; render();});}
 const theme = document.querySelector<HTMLButtonElement>("#themeButton");
-theme?.addEventListener("click", () => {const light = document.documentElement.classList.toggle("theme-light"); theme.setAttribute("aria-pressed",String(light));});
+theme?.addEventListener("click", () => {preferences.light = !preferences.light;applyPreferences(preferences);theme.setAttribute("aria-pressed",String(preferences.light));});
 const menu = document.querySelector<HTMLButtonElement>(".top-menu");
-if (menu) {menu.disabled = false; menu.addEventListener("click", () => {const dialog = document.createElement("dialog"); dialog.className = "confirm-dialog"; const label = document.createElement("label"); label.textContent = "Ancho de pista "; const width = document.createElement("input"); width.type = "range"; width.min = "90"; width.max = "180"; width.value = "110"; width.addEventListener("input", () => document.documentElement.style.setProperty("--desk-strip-width",`${width.value}px`)); label.append(width); dialog.append(label,button("Cerrar", () => {dialog.close();dialog.remove();})); document.body.append(dialog);dialog.showModal();});}
+if (menu) {menu.disabled = false; menu.addEventListener("click", () => {
+  const dialog = document.createElement("dialog"); dialog.className = "confirm-dialog";
+  for (const [key,labelText,min,max] of [["stripWidth","Ancho de pista",90,180],["faderHeight","Recorrido de fader",150,360],["buttonHeight","Altura de botones",32,72],["knob","Tamaño de pomo",20,64],["text","Texto",12,24]] as const) {
+    const label = document.createElement("label"); label.textContent = labelText; const input = document.createElement("input"); input.type = "range";input.min = String(min);input.max = String(max);input.value = String(preferences[key]);input.addEventListener("input",()=>{preferences[key] = Number(input.value);applyPreferences(preferences);});label.append(input);dialog.append(label,document.createElement("br"));
+  }
+  const reduced = document.createElement("input"); reduced.type = "checkbox";reduced.checked = preferences.reducedMotion;reduced.setAttribute("aria-label","Reducir animaciones");reduced.addEventListener("change",()=>{preferences.reducedMotion = reduced.checked;applyPreferences(preferences);});
+  dialog.append(reduced,document.createTextNode("Reducir animaciones"),button("Cerrar",()=>{dialog.close();dialog.remove();})); document.body.append(dialog);dialog.showModal();
+});}
 if (status) status.textContent = "SIN CONEXIÓN";
 render();
 async function poll(): Promise<void> {if (stopped) return; if (!document.hidden && store.current) {try {await refresh();} catch (error) {store.clear(); for (const tile of views.values()) tile.cancel(); update(); failed(error);}} setTimeout(() => void poll(),100);}
@@ -109,5 +118,5 @@ async function pollMeters(): Promise<void> {
   setTimeout(() => void pollMeters(), !document.hidden && store.current?.connected && view === "Mezclador" ? 33 : 250);
 }
 void pollMeters();
-document.addEventListener("visibilitychange", () => {if (!document.hidden && store.current) void refresh().catch(failed);});
+document.addEventListener("visibilitychange", () => {if (document.hidden) {for (const tile of views.values()) {tile.cancel();tile.update([],false);} for (const input of [...fxInputs.values(),...utilityInputs.values()]) input.disabled = true;} else if (store.current) void refresh().then(update).catch(failed);});
 window.addEventListener("pagehide", () => {stopped = true; for (const tile of views.values()) tile.cancel();transport.dispose();});

@@ -1,5 +1,11 @@
 # Contrato X32Transport v1 — borrador de base
 
+Fase 6: preferencias visuales v1 se almacenan bajo x32.ui.preferences.v1 en
+localStorage, sin credenciales ni parámetros de mezcla; rangos de presentación
+validados ante datos no finitos. No hay migración destructiva de datos legacy.
+Android suspende cerrando sesión; reanudar no reproduce órdenes. La compilación
+Android queda pendiente del proyecto generado con SDK/NDK reales.
+
 ## Fase 5 — bridge y publicación binaria
 
 Identificadores de sesión ahora aleatorios u64 decimal por época, también tras

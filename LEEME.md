@@ -1,5 +1,49 @@
 # X32 Control Desk
 
+## Migración v2 — soporte real de esta rama
+
+Legacy sigue siendo la aplicación con mayor paridad funcional. No se ha
+borrado el BAT ni se han migrado/borrado sus datos. La UI v2 no acredita aún
+paridad total ni validación física.
+
+| Plataforma | Disponible | Pendiente |
+|---|---|---|
+| Windows x64 | Tauri v2, Real manual/DEMO Rust, mezcla básica/FX conocidos/Monitor/Show lectura | instalación/firma, hardware, accesibilidad y paridad avanzada |
+| Web/bridge Windows x64 | Axum autenticado, dist, WS/binario, IEM por bus limitado | envíos IEM, QR, multirrol simultáneo, TLS desplegado |
+| iOS/Safari | Misma web vía bridge accesible | dispositivo real, contexto seguro/PWA completa, suspensión |
+| Android | Entrada móvil y guardas de suspensión | SDK/NDK, proyecto generado, APK/firma y prueba sin PC |
+
+Desde `ui`, con Bun 1.4.5 en PATH:
+
+```powershell
+bun install --frozen-lockfile
+bun run desktop:dev
+bun run desktop:build
+```
+
+El CLI Tauri 2.13.0 está fijado como herramienta de plataforma; Bun sigue
+gestionando frontend. Dist es estático, sin backend Bun de producción.
+Build manual sin repetir bundling si dist ya corresponde al mismo commit:
+
+```powershell
+cargo build --release --locked -p x32-desktop --features custom-protocol
+cargo run -p x32-bridge -- --serve
+```
+
+Bridge está apagado sin `--serve`, loopback 127.0.0.1:8080 por defecto.
+Introduce el código temporal mostrado al operador en Configuración; no se
+guarda token en URL ni localStorage. Código de uso único, 5 minutos; cookie
+de una hora. LAN exige `--listen IP:PUERTO --allow-lan --origin ORIGEN`.
+`--iem-bus N --mixer IP:PUERTO` limita al músico a su bus; envíos no integrados
+todavía. HTTPS/WSS necesita certificado confiable/proxy con Host preservado;
+HTTP LAN no es PWA completa. No se saltan certificados.
+
+Android: `bun run android:init -- --ci` requiere SDK/NDK y variables ANDROID_HOME
+y NDK_HOME. El intento local del CLI falla explícitamente «Android SDK not found»;
+no se versiona un proyecto fabricado ni se anuncia un APK compilado. Una vez
+generado, revisar permisos mínimos del SDK y compilar con `bun run android:build`.
+Sin claves de firma no se publica; CI solo adjunta artefactos de prueba/checksums.
+
 Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa Behringer X32 mediante OSC/UDP. No es un producto oficial de Behringer.
 
 ## Funciones incluidas
