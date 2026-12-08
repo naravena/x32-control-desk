@@ -62,3 +62,11 @@ export interface X32Transport {
   request(command: Command): Promise<Snapshot | TransportError>;
   subscribe(listener: (event: TransportEvent) => void): () => void;
 }
+
+/** Core session adapter v1, used by Tauri/bridge; no OSC paths. */
+export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind: "main" | "mono"};
+export type Parameter = "fader" | "mute" | "solo" | "name" | "color";
+export type Setting = number | boolean | string;
+export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
+export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]}
+export interface CoreWrite {sessionId: string; target: Target; parameter: Parameter; value: Setting}

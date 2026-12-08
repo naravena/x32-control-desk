@@ -5,3 +5,7 @@ edition.workspace = true
 
 [dependencies]
 x32-core.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
+x32-sim = { path = "../x32-sim" }

@@ -7,7 +7,7 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | Fase v2 | Estado |
 |---|---|
 | 0 — Base, referencia y Bun | Completada; revisión antes de Fase 1 |
-| 1 — Core asíncrono | Pendiente |
+| 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
 | 2 — Interfaz adjunta | Pendiente |
 | 3 — Tauri Windows | Pendiente |
 | 4A–4D — Funciones avanzadas | Pendiente |
@@ -17,7 +17,17 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 HEAD de partida: `08acc0e`. El commit de cierre es el que contiene esta entrada
 (`Fase 0: Prepara migración y Bun`); consultar `git log -1` para su hash final.
 Rama de trabajo aislada por el host: `agents/lee-agents-md-y-el-apartado-migracio-n`.
-Siguiente acción: PARAR para revisión; no iniciar Fase 1 sin petición.
+### Autorización de continuidad (usuario, 2026-12-08)
+
+El usuario autoriza ejecutar **todas las fases pendientes en orden**, incluidas
+4A–4D como entregas independientes, comprobando, haciendo commit y push por fase
+y continuando automáticamente sin aprobación intermedia. Esta autorización
+sustituye las pausas de AGENTS.md y PLAN_V2.md y persiste tras interrupciones.
+Conservar cambios ajenos, legacy y BAT; sin escrituras de prueba sobre hardware,
+tags ni releases. Si falla push, conservar commits y continuar localmente sin
+reintentar sin información nueva. Registrar verificaciones físicas, firmas y
+credenciales pendientes y continuar trabajo independiente. No declarar completas
+fases que solo tengan fronteras o placeholders. Siguiente acción: Fase 1.
 
 Comprobaciones Fase 0: frozen install, typecheck (browser y herramientas separados),
 lint, build y test UI correctos (1 prueba, 6 aserciones); error temporal de tipo
@@ -36,6 +46,25 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Matriz inicial de paridad v2
+
+### Fase 1 — sesión asíncrona y protocolo
+
+Extraídos modelo y funciones puras EQ/Gate/Dinámica/FX desde legacy sin tocarlo.
+Codec OSC estricto multargumento/blobs, estado de controles indexado, comandos
+absolutos y rechazo de desconocidos/rangos/sesión. Tokio select/cancelación,
+cola 64, lectura inicial pautada, heartbeat xremote, renovación de sesión y
+limpieza sin replay. Sim loopback efímero con pérdida/duplicados/reordenación.
+CLI probe solo lectura, captura explícita create_new. JSON de presets v1 y
+archivo TSV preservado sin pérdida con rutas inyectadas y destino nuevo atómico.
+Decodificación medidores 1/2 y RTA 15 y paquete propio finito; publicación
+latest y eventos discretos ordenados aún pendientes de integración, no simulados.
+La importación conserva todas las filas TSV pero falta convertirlas a presets
+editables; no se declara paridad de presets. Curvas de fader y paquetes inválidos,
+MG, último canal, desconexión/sesión vieja y CLI-sim cubiertos por pruebas.
+Hardware/capturas reales ausentes. Sin rutas nuevas activas ni preamp físico.
+Puertas UI y Rust correctas; clippy autocorrección requirió corrección manual
+de as_chunks y fue validado de nuevo. Continúa Fase 2 con límites explícitos;
+la Fase 1 no se marca totalmente aceptada por integración pendiente.
 
 | Función actual | Legacy conservado | v2 Fase 0 |
 |---|---|---|

@@ -1,4 +1,11 @@
 //! Domain boundary for v2. No network or mixing writes in phase 0.
+pub mod codec;
+pub mod meters;
+pub mod model;
+pub mod osc;
+pub mod presets;
+pub mod session;
+pub mod state;
 
 pub const CONTRACT_VERSION: u16 = 1;
 

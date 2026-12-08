@@ -1,5 +1,23 @@
 # Contrato X32Transport v1 — borrador de base
 
+## Adaptador de sesión core — Fase 1
+
+`CoreSnapshot`/`CoreWrite`/`Control`/`Target` y `Parameter` en el espejo TS
+corresponden a los DTO serde Rust de sesión (no reemplazan todavía el sobre
+de transporte). `CoreSnapshot`: sessionId string decimal efímero, revision
+entera, connected, controls. Cada control incluye target discriminado por kind
+(channel 1–32, aux/fxReturn/dca 1–8, bus 1–16, matrix/muteGroup 1–6, main/mono
+sin índice), parameter (fader/mute/solo/name/color), observed y pending anulables.
+Fader en dB finitos −90…+10; −90 es posición mínima/off, no lectura acústica.
+Mute/solo booleanos absolutos, name hasta 12 caracteres, color entero 0–15.
+Rust rechaza rangos, estado desconocido y sesiones antiguas. No hay preamp
+físico resuelto: ganancia y +48 V no están expuestos. Reconectar renueva sesión,
+vacía pendientes y solo consulta; cola de acciones 64 con rechazo explícito.
+La respuesta a write significa envío aceptado, nunca aplicación observada.
+Estado discreto disponible por snapshot latest; delta ordenado pendiente de
+integración. Medidores: decodificador de bloques 1/2 y 15 separado; falta
+suscripción/publicación latest en sesión. No es validación física.
+
 Espejo tipado: [contract.ts](ui/src/types/contract.ts). No hay IPC ni wire JSON
 implementados aún. La versión Rust vive en `x32-core`; estas estructuras
 marcan la frontera de Fase 0, no acreditan funciones terminadas.
