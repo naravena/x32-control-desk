@@ -1,4 +1,4 @@
-import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite } from "./types/contract";
+import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite, PresetFile } from "./types/contract";
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 declare global { interface Window { __TAURI__?: {core: {invoke: Invoke}} } }
 /** Local IPC or authenticated same-origin bridge; never direct UDP or TS simulation. */
@@ -32,6 +32,9 @@ export class PlatformTransport implements DeskTransport {
   async writeFx(command: FxWrite): Promise<void> {await this.call("write_fx", {command});}
   async readShow(sessionId: string): Promise<void> {await this.call("read_show", {sessionId});}
   async pair(code: string): Promise<void> {await this.call("pair", {code}); this.latest = null; this.openSocket();}
+  readPresets(): Promise<PresetFile> {return this.call("read_presets");}
+  async savePresets(file: PresetFile): Promise<void> {await this.call("save_presets",{file});}
+  importPresets(text: string): Promise<PresetFile> {return this.call("import_presets",{text});}
   async meter(block: number): Promise<ArrayBuffer | null> {if (!window.__TAURI__) return this.meters.get(block) ?? null; try {return await this.call<ArrayBuffer>("read_meter",{block});} catch {return null;}}
   dispose(): void { this.closed = true; this.latest = null; this.socket?.close(); }
 }

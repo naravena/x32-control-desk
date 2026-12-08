@@ -1,5 +1,18 @@
 # Contrato X32Transport v1 — borrador de base
 
+## Cierre adicional Fase 1 — presets
+
+`import_presets({text})` valida/convierte TSV legacy de 24/49/51 columnas a
+presets editables con claves semánticas separadas por puntos (no rutas OSC).
+Las filas originales, inválidas y nombres repetidos se conservan; duplicados
+reciben sufijo, nunca sobrescriben. Importar no aplica mezcla ni guarda solo.
+`save_presets` ahora añade generaciones presets-NNN.json bajo app_data_dir,
+con lock create_new y rename atómico, sin sobrescribir JSON/TSV previos.
+read_presets elige última generación, fallback al formato v1 inicial sin borrar.
+Un lock/tmp residual por caída provoca error conservador, no borrado automático.
+UI nativa permite importar/editar/exportar JSON y confirmar nueva generación;
+la aplicación a canal sigue pendiente de integrar con procesado tipado.
+
 Fase 6: preferencias visuales v1 se almacenan bajo x32.ui.preferences.v1 en
 localStorage, sin credenciales ni parámetros de mezcla; rangos de presentación
 validados ante datos no finitos. No hay migración destructiva de datos legacy.

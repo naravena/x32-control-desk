@@ -110,24 +110,19 @@ async fn write_fx(
 }
 #[tauri::command]
 fn read_presets(app: tauri::AppHandle) -> Result<PresetFile, String> {
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("presets-v1.json");
-    if !path.exists() {
-        return Ok(PresetFile::default());
-    }
-    x32_core::presets::load(&path).map_err(|e| e.to_string())
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    x32_core::presets::load_latest(&path).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn save_presets(app: tauri::AppHandle, file: PresetFile) -> Result<(), String> {
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("presets-v1.json");
-    x32_core::presets::save(&path, &file).map_err(|e| e.to_string())
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    x32_core::presets::save_generation(&path, &file)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn import_presets(text: String) -> Result<PresetFile, String> {
+    x32_core::presets::from_tsv(&text).map_err(|e| e.to_string())
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -141,7 +136,8 @@ pub fn run() {
             save_presets,
             write_fx,
             read_show,
-            read_meter
+            read_meter,
+            import_presets
         ]);
     let result = tauri::Builder::default()
         .manage(Mutex::new(Host::default()))

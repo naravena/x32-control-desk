@@ -87,5 +87,8 @@ export interface DeskTransport {
   readShow(sessionId: string): Promise<void>;
   pair(code: string): Promise<void>;
   meter(block: number): Promise<ArrayBuffer | null>;
+  readPresets(): Promise<PresetFile>;
+  savePresets(file: PresetFile): Promise<void>;
+  importPresets(text: string): Promise<PresetFile>;
   dispose(): void;
 }

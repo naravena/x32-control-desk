@@ -48,6 +48,16 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 1 — presets editables
+
+Importador convierte los formatos TSV reales de 24/49/51 columnas a valores
+editables, sin perder filas inválidas ni nombres repetidos/originales. JSON
+se guarda por generaciones append-only con lock y rename, conserva archivos
+anteriores y fallback del formato inicial. UI nativa importa/edita/exporta y
+confirma nueva versión sin tocar mezcla. Prueba verifica originales intactos,
+duplicados y lectura de última generación. Quedan aplicación de presets al
+procesado y canal discreto ordenado; no se declara F1 totalmente aceptada.
+
 ### Fase 6 — cadena de plataforma y CI
 
 CLI Tauri 2.13.0 fijado con Bun/lockfile y scripts desktop/android. Build Windows

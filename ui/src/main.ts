@@ -5,7 +5,7 @@ import {loadPreferences,applyPreferences} from "./preferences";
 const preferences = loadPreferences(); applyPreferences(preferences);
 import {key, strip} from "./components";
 import type {StripView} from "./components";
-import type {CoreWrite, SessionMode} from "./types/contract";
+import type {CoreWrite, SessionMode, PresetFile} from "./types/contract";
 const transport = new PlatformTransport(); const store = new Store();
 const content = document.querySelector<HTMLElement>("#viewContent");
 const heading = document.querySelector<HTMLElement>("#viewHeading");
@@ -69,6 +69,13 @@ function render(): void {
       utilityInputs.set(`${key(control.target)}:${control.parameter}`,input); label.append(input); panel.append(label,document.createElement("br"));
     }
     const limitation = document.createElement("p"); limitation.textContent = "Activación Talkback y destinos, oscilador, USB y tarjeta: contrato no acreditado; no disponibles. No se implementa un driver ni integración DAW."; panel.append(limitation);
+    if (window.__TAURI__) {
+      const title = document.createElement("h2");title.textContent = "Presets locales versionados";
+      const editor = document.createElement("textarea");editor.rows = 10;editor.cols = 40;editor.setAttribute("aria-label","Presets JSON editables; no se aplican automáticamente a la mesa");
+      const file = document.createElement("input");file.type = "file";file.accept = ".tsv,.json";file.setAttribute("aria-label","Importar presets TSV legacy o JSON");
+      file.addEventListener("change",()=>{const selected = file.files?.[0];if (!selected) return;void selected.text().then(text => selected.name.endsWith(".tsv") ? transport.importPresets(text) : JSON.parse(text) as PresetFile).then(value=>{editor.value = JSON.stringify(value,null,2);}).catch(failed);});
+      panel.append(title,editor,file,button("Leer presets",()=>{void transport.readPresets().then(value=>{editor.value = JSON.stringify(value,null,2);}).catch(failed);}),button("Guardar nueva versión",()=>{if (!window.confirm("¿Guardar esta nueva versión de presets? Las anteriores se conservan; no se cambia la mezcla.")) return;try {void transport.savePresets(JSON.parse(editor.value) as PresetFile).catch(failed);}catch(error){failed(error);}}),button("Exportar JSON",()=>{const url = URL.createObjectURL(new Blob([editor.value],{type:"application/json"}));const anchor = document.createElement("a");anchor.href = url;anchor.download = "x32-presets-v1.json";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+    }
     return;
   }
   const message = document.createElement("p"); message.textContent = `${view}: capacidad pendiente; no se envían órdenes desde esta vista. La función existente sigue disponible en legacy.`; panel.append(message);
