@@ -48,6 +48,15 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 3 — descubrimiento explícito
+
+Escalas físicas F2 `5703362`, push verificado. Descubrimiento local mediante
+xinfo de solo lectura y plazo/catálogo acotados, sin conexión automática ni
+alterar sesión. UI nativa permite elegir endpoint y conectar aparte. Prueba
+loopback verifica respuesta, cero escrituras y cancelación. No se ejecutó
+broadcast contra red/hardware durante pruebas. Windows/firewall y mesas
+físicas siguen pendientes; la IP manual se conserva como alternativa.
+
 ### Cierre adicional Fase 2 — escalas físicas
 
 RTA anterior `7067fc6`, push verificado. Procesado muestra/edita unidades

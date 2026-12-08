@@ -1,6 +1,7 @@
 //! Domain boundary for v2. No network or mixing writes in phase 0.
 pub mod codec;
 pub mod details;
+pub mod discovery;
 pub mod emulator;
 pub mod events;
 pub mod fx;

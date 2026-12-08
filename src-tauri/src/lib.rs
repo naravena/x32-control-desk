@@ -26,6 +26,17 @@ impl Drop for Host {
     }
 }
 #[tauri::command]
+async fn discover() -> Result<Vec<x32_core::discovery::Mixer>, String> {
+    let (_cancel, cancelled) = tokio::sync::watch::channel(false);
+    x32_core::discovery::discover(
+        std::net::SocketAddr::from(([255, 255, 255, 255], 10023)),
+        std::time::Duration::from_secs(1),
+        cancelled,
+    )
+    .await
+    .map_err(|error| error.to_string())
+}
+#[tauri::command]
 async fn connect(
     mode: String,
     endpoint: Option<String>,
@@ -206,7 +217,8 @@ pub fn run() {
             write_detail,
             apply_preset,
             events,
-            set_rta
+            set_rta,
+            discover
         ]);
     let result = tauri::Builder::default()
         .manage(Mutex::new(Host::default()))

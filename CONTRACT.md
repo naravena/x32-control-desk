@@ -276,3 +276,10 @@ y `unit` (dB/Hz/ms/Q/%). `write_detail.command.physical=true` interpreta `value`
 en esa unidad y core valida/convierta antes de codificar OSC. Por defecto es
 false para clientes/presets anteriores. TypeScript no implementa conversiones.
 No se anuncia una curva DSP exacta a partir de escalas de parámetros.
+# Descubrimiento local
+
+`discover` (IPC nativo únicamente) consulta `/xinfo` por broadcast durante un
+segundo y devuelve hasta 32 `{endpoint,name,model,firmware}`. La dirección es
+la del remitente UDP, no una IP anunciada dentro del payload. No conecta,
+suscribe ni escribe mezcla y no altera la sesión actual. El usuario elige un
+resultado y después conecta explícitamente. No se expone escaneo LAN por bridge.
