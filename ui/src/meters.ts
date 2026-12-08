@@ -1,4 +1,15 @@
 export interface MeterBlock {block: number; sequence: number; samples: Float32Array}
+/** A retransmitted cached frame is not a new measurement. */
+export class MeterFreshness {
+  private blocks = new Map<number,{sequence:number|null;at:number;expired:boolean}>();
+  clear():void {this.blocks.clear();}
+  observe(number:number,sequence:number|null,now:number):"new"|"same"|"expired" {
+    const previous = this.blocks.get(number);
+    if (sequence !== null && sequence !== previous?.sequence) {this.blocks.set(number,{sequence,at:now,expired:false});return "new";}
+    if (!previous || !previous.expired && now-previous.at>2500) {this.blocks.set(number,{sequence:previous?.sequence ?? null,at:previous?.at ?? now,expired:true});return "expired";}
+    return "same";
+  }
+}
 /** Own protocol only. No raw OSC blobs or assumptions about their samples. */
 export function decodeMeter(bytes: ArrayBuffer, sessionId: string): MeterBlock | null {
   if (bytes.byteLength < 32 || bytes.byteLength > 1056) return null;

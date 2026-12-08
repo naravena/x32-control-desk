@@ -340,6 +340,7 @@ async fn run(
         mut rta_lease,
     } = channels;
     let mut meter_sequence = 0u32;
+    let mut meter_seen = std::collections::BTreeMap::<u16, Instant>::new();
     let mut details: Option<crate::details::Details> = None;
     let mut detail_queries = std::collections::VecDeque::new();
     let queries: Vec<String> = state
@@ -383,7 +384,7 @@ async fn run(
             },
             result=socket.recv(&mut buffer)=>{
                 if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) && let Some(number)=message.address.strip_prefix("/meters/") && let Ok(block)=number.parse::<u16>() && let [crate::codec::Value::Blob(blob)]=message.values.as_slice() && let Ok(session)=snapshots.borrow().session_id.parse::<u64>() && let Ok(packets)=crate::meters::blocks(block,blob,meter_sequence,session){
-                    meter_sequence=meter_sequence.wrapping_add(1);meters.send_modify(|current|{current.extend(packets);});last_response=Instant::now();
+                    meter_sequence=meter_sequence.wrapping_add(1);for (number,_) in &packets{meter_seen.insert(*number,Instant::now());}meters.send_modify(|current|{current.extend(packets);});last_response=Instant::now();
                 }
                 if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) {
                     if message.address=="/xinfo" && let [crate::codec::Value::Text(_),crate::codec::Value::Text(name),crate::codec::Value::Text(model),crate::codec::Value::Text(firmware)]=message.values.as_slice() && !firmware.is_empty() && [name,model,firmware].iter().all(|text|text.len()<=128){snapshots.send_modify(|s|{s.identity=Some(MixerIdentity{name:name.clone(),model:model.clone(),firmware:firmware.clone()});s.write_supported=matches!(model.to_ascii_uppercase().as_str(),"X32"|"X32RACK"|"X32 RACK"|"X32COMPACT"|"X32PRODUCER"|"M32"|"M32R");s.revision+=1;});}
@@ -406,13 +407,14 @@ async fn run(
                 for path in ["/xremote","/xinfo"] {if let Ok(packet)=codec::encode(path,&[]){let _=socket.send(&packet).await;}}
             },
             _=health.tick()=>{
+                meter_seen.retain(|_,seen|seen.elapsed()<Duration::from_millis(2500));meters.send_modify(|current|current.retain(|number,_|meter_seen.contains_key(number)));
                 let expired=rta_lease.borrow().is_none_or(|deadline|deadline<=Instant::now());if expired{meters.send_modify(|current|{current.remove(&6);});}
                 if last_response.elapsed()>Duration::from_secs(5){
                     // A fresh local port prevents replies queued for the previous epoch
                     // from restoring obsolete observations after reconnect.
                     if let Ok(peer)=socket.peer_addr() && let Ok(fresh)=UdpSocket::bind(if peer.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await && fresh.connect(peer).await.is_ok(){socket=fresh;}
                     let Ok(new_id)=fresh_id() else{break};state=State::default();fx=crate::fx::Rack::default();next=0;last_response=Instant::now();
-                    meters.send_modify(|current|current.clear());details=None;detail_queries.clear();if let Ok(mut log)=events.lock(){*log=crate::events::Log::default();}
+                    meters.send_modify(|current|current.clear());meter_seen.clear();details=None;detail_queries.clear();if let Ok(mut log)=events.lock(){*log=crate::events::Log::default();}
                     while let Ok(action)=fx_actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     while let Ok(action)=actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     snapshots.send_modify(|s|{s.session_id=new_id;s.discrete_cursor="0".into();s.connected=false;s.write_supported=false;s.identity=None;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.scenes.clear();s.highlighted_scene=None;s.details=None;s.revision+=1;});

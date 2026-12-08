@@ -300,3 +300,10 @@ público del bridge; no devuelve invitaciones ni cookies. Setup web presenta
 QR y enlace equivalente accesible; el código de rol se introduce aparte.
 `qrcode=0.14.1` sin features por defecto se añade únicamente para codificación
 QR estándar, sin descargar servicios/imagenes ni añadir dominio a TypeScript.
+# Caducidad de medidores
+
+Core retira cada bloque tras 2,5 s sin una nueva medición (barrido de salud
+cada 250 ms). Los clientes también caducan por secuencia, no por recepción
+WS: retransmitir el mismo buffer no lo convierte en actual. La vista limpia
+canvas y equivalentes accesibles como desconocidos una vez por caducidad.
+No modifica estado discreto, gestos, ni inicia/reproduce escrituras.

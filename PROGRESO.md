@@ -48,6 +48,14 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Corrección Fase 5 — buffers sin mediciones recientes
+
+APK/CI F6 `b6080ba`, push verificado; nuevo job Android en ejecución. Detectado
+riesgo de mostrar vivo un último buffer mientras xinfo mantiene conexión:
+core caduca bloques tras 2,5 s sin medición y UI cuenta cambios de secuencia,
+no retransmisiones WS. Canvas/DOM pasan a desconocido sin repintar cada frame.
+No cambia mezcla ni comandos; prueba cubre retransmisión, expiración y vuelta.
+
 ### Cierre adicional Fase 6 — APK real de prueba
 
 QR F5 `0c4ddf1` con push y CI UI/core/Windows correctos (`48189105202`).

@@ -1,6 +1,6 @@
 import {PlatformTransport} from "./desk-transport";
 import {Store} from "./store";
-import {decodeMeter} from "./meters";
+import {decodeMeter,MeterFreshness} from "./meters";
 import {openRta} from "./rta";
 import {loadPreferences,applyPreferences} from "./preferences";
 const preferences = loadPreferences(); applyPreferences(preferences);
@@ -13,7 +13,7 @@ const heading = document.querySelector<HTMLElement>("#viewHeading");
 const status = document.querySelector<HTMLElement>("#topStatus");
 const views = new Map<string, StripView>(); let mode: SessionMode | null = null; let view = "Mezclador"; let layer = "channel"; let stopped = false;
 let sendBus = 1;
-const lastMeters = new Map<number,number>();let meterSession = "";
+const lastMeters = new MeterFreshness();let meterSession = "";
 let discreteCursor = "0";let pollDelay = 100;
 const fxInputs = new Map<string, HTMLInputElement>(); let fxSignature = "";
 const utilityInputs = new Map<string, HTMLInputElement>();
@@ -180,7 +180,9 @@ async function pollMeters(): Promise<void> {
     const groups = new Map<number,MeterBinding[]>();for (const binding of session.meterBindings ?? []) if (views.has(key(binding.target))) {const group = groups.get(binding.block) ?? [];group.push(binding);groups.set(binding.block,group);}
     for (const [number,bindings] of groups) {
       const bytes = await transport.meter(number);if (store.current?.sessionId !== session.sessionId || document.hidden) continue;
-      const block = bytes ? decodeMeter(bytes,session.sessionId) : null;if (!block || lastMeters.get(number) === block.sequence) continue;lastMeters.set(number,block.sequence);
+      const block = bytes ? decodeMeter(bytes,session.sessionId) : null;const fresh = lastMeters.observe(number,block?.sequence ?? null,performance.now());if (fresh === "same") continue;
+      if (fresh === "expired") {for (const binding of bindings) {const tile = views.get(key(binding.target));if (binding.kind === "level") tile?.meter(null,binding.label);else tile?.reduction(binding.kind,null,binding.label);}continue;}
+      if (!block) continue;
       for (const binding of bindings) {const value = block.samples[binding.index],tile = views.get(key(binding.target));if (value === undefined || !tile) continue;if (binding.kind === "level") tile.meter(value,binding.label);else tile.reduction(binding.kind,value,binding.label);}
     }
   }
