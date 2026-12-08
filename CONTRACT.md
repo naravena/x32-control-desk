@@ -1,5 +1,14 @@
 # Contrato X32Transport v1 — borrador de base
 
+## 4A — guardas sensibles, no rutas habilitadas
+
+PreampResolution vincula physicalId, affectedChannels y routingRevision.
+Confirmation añade sessionId y debe ser idéntica al volver a resolver antes
+de cualquier escritura. Cambio de destino, canales afectados, revisión o
+sesión invalida confirmación. RoutingCapability inicial sin firmware/preamp y
+writeSupported false; ningún adaptador ofrece todavía gain/phantom/routing.
+ApplyOutcome separa Observed/Pending/Unknown/Rejected; UDP no es transacción.
+
 ## Adaptador de sesión core — Fase 1
 
 Fase 3: comandos IPC `connect({mode,endpoint})`, `disconnect`, `snapshot`,

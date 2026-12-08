@@ -34,6 +34,7 @@ function render(): void {
   }
   const message = document.createElement("p"); message.textContent = `${view}: capacidad pendiente; no se envían órdenes desde esta vista. La función existente sigue disponible en legacy.`; panel.append(message);
   if (view === "Procesado") {const phantom = button("+48 V — preamp físico desconocido", () => {}); phantom.disabled = true; panel.append(phantom);}
+  if (view === "Ruteo") {for (const name of ["Headamp: gain / +48 V", "AES50 A/B", "Card / User Routing", "XLR / Aux / P16"]) {const control = button(`${name}: firmware/parcheo desconocidos`, () => {}); control.disabled = true; panel.append(control);} }
 }
 function update(): void {
   const session = store.current; const text = session?.connected ? mode === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";

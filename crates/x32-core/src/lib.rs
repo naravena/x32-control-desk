@@ -4,6 +4,7 @@ pub mod meters;
 pub mod model;
 pub mod osc;
 pub mod presets;
+pub mod safety;
 pub mod session;
 pub mod state;
 

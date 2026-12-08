@@ -10,7 +10,8 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
 | 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
 | 3 — Tauri Windows | IPC y build Windows implementados; descubrimiento y binario de medidores pendientes |
-| 4A–4D — Funciones avanzadas | Pendiente |
+| 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
+| 4B–4D — Funciones avanzadas | Pendiente |
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
 
@@ -94,6 +95,16 @@ No se ejecuta prueba física sobre Rack; firmware y descubrimiento automáticos
 no integrados todavía. Pendientes: medidores IPC raw, eventos discretos ordenados,
 errores IPC tipados y recorrido GUI real. Son límites de implementación, no
 validación física. Siguiente entrega: Fase 4A con los límites de core explícitos.
+
+### Fase 4A — guardas de preamp y routing
+
+Resolución/confirmación tipadas, canales compartidos y revisión de routing;
+pruebas invalidan confirmación por cambio de destino/sesión/canales. Sin
+comando sensible habilitado en transportes ni simulador: desconocido es bloqueo,
+no valor por defecto. UI explica bloqueos de gain/phantom/AES50/Card/User/XLR.
+La referencia legacy `/outputs/main` no acredita correspondencia XLR física:
+falta mapa por firmware y origen→destino verificado. Activación 4A bloqueada
+por esa dependencia; no se inventan rutas. Se continúa con 4B independiente.
 
 | Función actual | Legacy conservado | v2 Fase 0 |
 |---|---|---|
