@@ -10,6 +10,7 @@ const status = document.querySelector<HTMLElement>("#topStatus");
 const views = new Map<string, StripView>(); let mode: SessionMode | null = null; let view = "Mezclador"; let layer = "channel"; let stopped = false;
 const fxInputs = new Map<string, HTMLInputElement>(); let fxSignature = "";
 const utilityInputs = new Map<string, HTMLInputElement>();
+let sceneSignature = "";
 const failed = (error: unknown): void => {const toast = document.querySelector<HTMLElement>("#toast"); if (toast) {toast.textContent = error instanceof Error ? error.message : "Solicitud rechazada"; toast.classList.add("show"); setTimeout(() => toast.classList.remove("show"), 5000);}};
 async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected) throw new Error("Sin estado observado"); await transport.write({...command, sessionId: session.sessionId});}
 function button(text: string, action: () => void): HTMLButtonElement {const result = document.createElement("button"); result.className = "button"; result.textContent = text; result.addEventListener("click", action); return result;}
@@ -18,6 +19,7 @@ function render(): void {
   for (const item of views.values()) item.cancel(); views.clear(); content.replaceChildren();
   fxInputs.clear(); fxSignature = JSON.stringify(store.current?.fx?.map(slot => slot.algorithm));
   utilityInputs.clear();
+  sceneSignature = JSON.stringify(store.current?.scenes);
   if (heading) heading.textContent = view;
   if (view === "Mezclador") {
     const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
@@ -30,6 +32,12 @@ function render(): void {
     consoleArea.append(bank, main); content.append(toolbar, consoleArea); update(); return;
   }
   const panel = document.createElement("section"); panel.className = "phase-notice"; content.append(panel);
+  if (view === "Escenas") {
+    panel.append(button("Consultar show (solo lectura)", () => {const session = store.current; if (session?.connected) void transport.readShow(session.sessionId).catch(failed);}));
+    const note = document.createElement("p"); note.textContent = "Escena activa desconocida. La fila resaltada por la mesa no acredita un recall. Load/Save/Next/Undo no disponibles sin contrato por firmware."; panel.append(note);
+    for (const scene of store.current?.scenes ?? []) {const row = document.createElement("p"); row.textContent = `${String(scene.index).padStart(3,"0")} · ${scene.name} · ${scene.notes}`; panel.append(row);}
+    return;
+  }
   if (view === "Rack FX") {
     for (const slot of store.current?.fx ?? []) {
       const title = document.createElement("h2"); title.textContent = `FX ${slot.slot} · ${slot.name}${slot.supported ? "" : " · capacidad no acreditada"}`; panel.append(title);
@@ -69,6 +77,7 @@ function update(): void {
   for (const id of ["#topStatus","#sideStatus","#footerStatus"]) {const label = document.querySelector(id); if (label) label.textContent = text;}
   for (const [id,tile] of views) tile.update(session?.controls.filter(c => key(c.target) === id) ?? [], session?.connected ?? false);
   for (const control of session?.controls ?? []) {const input = utilityInputs.get(`${key(control.target)}:${control.parameter}`); if (input) {input.disabled = !session?.connected || control.observed === null; if (document.activeElement !== input) {if (typeof control.observed === "number") input.value = String(control.observed);else input.checked = control.observed === true;}}}
+  if (view === "Escenas" && JSON.stringify(session?.scenes) !== sceneSignature) {render();return;}
   if (view === "Rack FX") {
     if (JSON.stringify(session?.fx?.map(slot => slot.algorithm)) !== fxSignature) {render(); return;}
     for (const slot of session?.fx ?? []) for (const parameter of slot.parameters) {const input = fxInputs.get(`${slot.slot}:${parameter.index}`); if (input) {input.disabled = !session?.connected || parameter.raw === null; if (document.activeElement !== input) input.value = String(parameter.raw ?? "");}}

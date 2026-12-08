@@ -7,6 +7,7 @@ pub mod osc;
 pub mod presets;
 pub mod safety;
 pub mod session;
+pub mod show;
 pub mod state;
 
 pub const CONTRACT_VERSION: u16 = 1;

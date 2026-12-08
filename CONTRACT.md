@@ -1,5 +1,13 @@
 # Contrato X32Transport v1 — borrador de base
 
+## 4D — lectura Show
+
+`read_show({sessionId})` consulta manualmente showdump y fila resaltada, sin
+recall. CoreSnapshot añade scenes [{index 0–99,name,notes}] y highlightedScene
+anulable. Mensajes node son strings X32node estrictamente decodificados por
+core, no OSC reenviado a TS. El índice resaltado no es escena activa. No se
+exponen Load/Save/GoNext/snippets/cues/Undo sin contrato acreditado por firmware.
+
 ## 4C — utilidades conocidas
 
 Target añade monitor/talkA/talkB sin índice; Parameter añade level/dim/mono/latch.

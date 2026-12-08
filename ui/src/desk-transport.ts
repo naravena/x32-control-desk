@@ -16,5 +16,6 @@ export class PlatformTransport implements DeskTransport {
   snapshot(): Promise<CoreSnapshot | null> { return this.call("snapshot"); }
   async write(command: CoreWrite): Promise<void> { await this.call("write", {command}); }
   async writeFx(command: FxWrite): Promise<void> {await this.call("write_fx", {command});}
+  async readShow(sessionId: string): Promise<void> {await this.call("read_show", {sessionId});}
   dispose(): void { this.closed = true; }
 }

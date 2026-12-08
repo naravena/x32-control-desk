@@ -52,6 +52,14 @@ async fn connect(
     Ok(())
 }
 #[tauri::command]
+async fn read_show(session_id: String, state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
+    let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
+    session
+        .read_show(session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
 async fn disconnect(state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
     state.lock().await.close();
     Ok(())
@@ -110,7 +118,8 @@ pub fn run() {
             write,
             read_presets,
             save_presets,
-            write_fx
+            write_fx,
+            read_show
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

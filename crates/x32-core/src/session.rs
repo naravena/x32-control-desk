@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub connected: bool,
     pub controls: Vec<Control>,
     pub fx: Vec<crate::fx::FxSlot>,
+    pub scenes: Vec<crate::show::SceneInfo>,
+    pub highlighted_scene: Option<i32>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,12 +41,17 @@ struct FxAction {
     write: crate::fx::FxWrite,
     reply: oneshot::Sender<Result<(), Error>>,
 }
+struct ShowQuery {
+    session_id: String,
+    reply: oneshot::Sender<Result<(), Error>>,
+}
 #[derive(Clone)]
 pub struct Session {
     commands: mpsc::Sender<Action>,
     pub snapshots: watch::Receiver<Snapshot>,
     cancel: watch::Sender<bool>,
     fx_commands: mpsc::Sender<FxAction>,
+    show_queries: mpsc::Sender<ShowQuery>,
 }
 impl Session {
     pub async fn connect(endpoint: SocketAddr) -> Result<Self, Error> {
@@ -63,18 +70,28 @@ impl Session {
             connected: false,
             controls: state.controls.clone(),
             fx: crate::fx::Rack::default().slots,
+            scenes: vec![],
+            highlighted_scene: None,
         });
         let (commands, actions) = mpsc::channel(64);
         let (cancel, cancelled) = watch::channel(false);
         let (fx_commands, fx_actions) = mpsc::channel(16);
+        let (show_queries, show_requests) = mpsc::channel(4);
         tokio::spawn(run(
-            socket, state, snapshots, actions, fx_actions, cancelled,
+            socket,
+            state,
+            snapshots,
+            actions,
+            fx_actions,
+            show_requests,
+            cancelled,
         ));
         Ok(Self {
             commands,
             snapshots: receiver,
             cancel,
             fx_commands,
+            show_queries,
         })
     }
     pub async fn write(&self, write: Write) -> Result<(), Error> {
@@ -86,6 +103,13 @@ impl Session {
     }
     pub fn close(&self) {
         let _ = self.cancel.send(true);
+    }
+    pub async fn read_show(&self, session_id: String) -> Result<(), Error> {
+        let (reply, response) = oneshot::channel();
+        self.show_queries
+            .try_send(ShowQuery { session_id, reply })
+            .map_err(|_| Error::Queue)?;
+        response.await.map_err(|_| Error::Queue)?
     }
     pub async fn write_fx(&self, write: crate::fx::FxWrite) -> Result<(), Error> {
         let (reply, response) = oneshot::channel();
@@ -101,6 +125,7 @@ async fn run(
     snapshots: watch::Sender<Snapshot>,
     mut actions: mpsc::Receiver<Action>,
     mut fx_actions: mpsc::Receiver<FxAction>,
+    mut show_requests: mpsc::Receiver<ShowQuery>,
     mut cancelled: watch::Receiver<bool>,
 ) {
     let queries: Vec<String> = state
@@ -118,6 +143,9 @@ async fn run(
     loop {
         tokio::select! { biased;
             _=cancelled.changed()=>break,
+            query=show_requests.recv()=>{let Some(query)=query else{break};let result=if query.session_id!=snapshots.borrow().session_id{Err(Error::StaleSession)}else{
+                async {for path in ["/showdump","/-show/prepos/current"]{socket.send(&codec::encode(path,&[])?).await?;}Ok(())}.await
+            };let _=query.reply.send(result);},
             action=fx_actions.recv()=>{
                 let Some(action)=action else{break};let current=snapshots.borrow().clone();
                 let result=if action.write.session_id!=current.session_id{Err(Error::StaleSession)}else if !current.connected{Err(Error::Unknown)}else{match fx.prepare(&action.write){Ok(message)=>match codec::encode(&message.address,&message.values){Ok(packet)=>socket.send(&packet).await.map(|_|()).map_err(Error::from),Err(error)=>Err(error)},Err(error)=>Err(error)}};
@@ -135,6 +163,10 @@ async fn run(
                 let _=action.reply.send(result);
             },
             result=socket.recv(&mut buffer)=>{
+                if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) {
+                    if message.address=="node" && let [crate::codec::Value::Text(payload)]=message.values.as_slice(){let (_,scenes)=crate::show::parse_showdump_node(payload);snapshots.send_modify(|s|{for scene in scenes {if let Some(current)=s.scenes.iter_mut().find(|c|c.index==scene.index){*current=scene;}else{s.scenes.push(scene);}}s.scenes.sort_by_key(|scene|scene.index);s.revision+=1;});}
+                    if message.address=="/-show/prepos/current" && let [crate::codec::Value::Int(index)]=message.values.as_slice() && (0..100).contains(index){snapshots.send_modify(|s|{s.highlighted_scene=Some(*index);s.revision+=1;});}
+                }
                 if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) && (state.observe(&message)||fx.observe(&message)||message.address=="/xinfo") {
 
                         last_response=Instant::now();snapshots.send_modify(|s|{s.connected=true;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.revision+=1;});
@@ -154,7 +186,7 @@ async fn run(
                     state=State::default();fx=crate::fx::Rack::default();next=0;last_response=Instant::now();
                     while let Ok(action)=fx_actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     while let Ok(action)=actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
-                    snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.revision+=1;});
+                    snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.scenes.clear();s.highlighted_scene=None;s.revision+=1;});
                 }
             }
         }

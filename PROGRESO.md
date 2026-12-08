@@ -13,7 +13,7 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
 | 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
-| 4D — Show Control | Pendiente |
+| 4D — Show Control | Lectura manual implementada; operaciones por firmware no acreditadas bloqueadas |
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
 
@@ -49,6 +49,15 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Matriz inicial de paridad v2
+
+### Fase 4D — Show de solo lectura
+
+Parser de escenas extraído del módulo real, X32node procesado solo en core,
+consulta manual por sesión y datos de escenas/fila resaltada separados de
+escena activa desconocida. Sim sintético, IPC, contrato y UI actualizados.
+Load/Save/Go Next/snippets/cues/safes/Undo no habilitados: falta contrato por
+firmware para operaciones sensibles; no se sustituye Undo con restauración.
+Siguiente: Fase 5, bridge seguro y web, conservando límites explícitos.
 
 ### Fase 4C — Monitor y configuración Talkback
 
