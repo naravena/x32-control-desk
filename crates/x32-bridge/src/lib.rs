@@ -60,6 +60,7 @@ pub struct Config {
     pub role: Role,
     pub dist: PathBuf,
     pub pairing_code: String,
+    pub additional_pairings: Vec<(String, Role)>,
 }
 struct Client {
     role: Role,
@@ -69,7 +70,8 @@ struct Host {
     session: Option<Session>,
     demo: Option<Simulator>,
     clients: HashMap<String, Client>,
-    pairing: Option<(String, Instant, u8)>,
+    pairing: Vec<(String, Instant, Role)>,
+    pairing_failures: u8,
 }
 impl Host {
     fn close(&mut self) {
@@ -101,11 +103,24 @@ pub fn router(config: Config) -> Router {
     router_with_session(config, None)
 }
 pub fn router_with_session(config: Config, session: Option<Session>) -> Router {
-    let pairing = Some((
+    let mut pairing = vec![(
         config.pairing_code.clone(),
         Instant::now() + Duration::from_secs(300),
-        0,
-    ));
+        config.role,
+    )];
+    pairing.extend(
+        config
+            .additional_pairings
+            .iter()
+            .take(16)
+            .map(|(code, role)| {
+                (
+                    code.clone(),
+                    Instant::now() + Duration::from_secs(300),
+                    *role,
+                )
+            }),
+    );
     let dist = config.dist.clone();
     let shared = Shared {
         config: Arc::new(config),
@@ -114,6 +129,7 @@ pub fn router_with_session(config: Config, session: Option<Session>) -> Router {
             demo: None,
             clients: HashMap::new(),
             pairing,
+            pairing_failures: 0,
         })),
     };
     Router::new()
@@ -225,19 +241,25 @@ async fn pair(
     Json(input): Json<Pair>,
 ) -> Result<Response, StatusCode> {
     let mut host = shared.host.lock().await;
-    let Some((code, expires, attempts)) = host.pairing.as_mut() else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
-    *attempts += 1;
-    if *expires < Instant::now() || *attempts > 5 || input.code != *code {
+    host.pairing
+        .retain(|(_, expires, _)| *expires > Instant::now());
+    if host.pairing_failures >= 5 {
         return Err(StatusCode::UNAUTHORIZED);
     }
+    let Some(index) = host
+        .pairing
+        .iter()
+        .position(|(code, _, _)| input.code == *code)
+    else {
+        host.pairing_failures = host.pairing_failures.saturating_add(1);
+        return Err(StatusCode::UNAUTHORIZED);
+    };
     let token = token().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    host.pairing = None;
+    let (_, _, role) = host.pairing.remove(index);
     host.clients.insert(
         token.clone(),
         Client {
-            role: shared.config.role,
+            role,
             expires: Instant::now() + Duration::from_secs(3600),
         },
     );
@@ -572,6 +594,7 @@ mod tests {
             role: Role::Foh,
             dist: PathBuf::from("missing"),
             pairing_code: "temporary".into(),
+            additional_pairings: vec![],
         });
         for origin in ["http://evil.test", "http://127.0.0.1:8080"] {
             let request = axum::http::Request::builder()
@@ -605,6 +628,10 @@ mod tests {
                 role: Role::Iem(1),
                 dist: PathBuf::from("missing"),
                 pairing_code: "temporary".into(),
+                additional_pairings: vec![
+                    ("foh-only".into(), Role::Foh),
+                    ("bus-two".into(), Role::Iem(2)),
+                ],
             },
             Some(session),
         );
@@ -654,6 +681,69 @@ mod tests {
         let response=app.clone().oneshot(request("/api/write",serde_json::json!({"command":{"sessionId":state.session_id,"target":{"kind":"main"},"parameter":"fader","value":0}}),&cookie)).await?;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(*sim.writes.borrow(), 0);
+        for (code, bus) in [("bus-two", Some(2)), ("foh-only", None)] {
+            let paired = app
+                .clone()
+                .oneshot(request(
+                    "/api/pair",
+                    serde_json::json!({"code":code,"role":"foh","bus":16}),
+                    "",
+                ))
+                .await?;
+            assert_eq!(paired.status(), StatusCode::OK);
+            let extra_cookie = paired
+                .headers()
+                .get(header::SET_COOKIE)
+                .ok_or("cookie")?
+                .to_str()?
+                .split(';')
+                .next()
+                .ok_or("cookie")?
+                .to_owned();
+            let response = app
+                .clone()
+                .oneshot(request(
+                    "/api/snapshot",
+                    serde_json::json!({}),
+                    &extra_cookie,
+                ))
+                .await?;
+            let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024).await?;
+            let projected: Snapshot = serde_json::from_slice(&bytes)?;
+            if let Some(bus) = bus {
+                assert!(projected.controls.iter().all(|control| permits(
+                    Role::Iem(bus),
+                    &control.target,
+                    control.parameter
+                )));
+                assert!(!projected.controls.is_empty());
+            } else {
+                assert!(
+                    projected
+                        .controls
+                        .iter()
+                        .any(|control| control.target == Target::Main)
+                );
+            }
+            assert_eq!(
+                app.clone()
+                    .oneshot(request("/api/pair", serde_json::json!({"code":code}), ""))
+                    .await?
+                    .status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let response = app
+            .clone()
+            .oneshot(request("/api/snapshot", serde_json::json!({}), &cookie))
+            .await?;
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024).await?;
+        let still_iem: Snapshot = serde_json::from_slice(&bytes)?;
+        assert!(still_iem.controls.iter().all(|control| permits(
+            Role::Iem(1),
+            &control.target,
+            control.parameter
+        )));
         let response = app
             .oneshot(request(
                 "/api/pair",

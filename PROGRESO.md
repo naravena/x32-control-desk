@@ -48,6 +48,15 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 5 — clientes simultáneos
+
+Descubrimiento F3 `778ca23`, push verificado. El operador puede añadir hasta
+16 invitaciones temporales `--pair-iem N`, de un uso y con rol/bus fijados en
+servidor. FOH y varios IEM comparten sesión, sin escalar permisos con JSON ni
+filtrar Main/otro bus. Test sim comprueba tres clientes simultáneos, proyección
+y rechazo de reutilización. Cinco intentos erróneos bloquean nuevas altas,
+no clientes existentes. Sin reintentos de mezcla; último valor observado manda.
+
 ### Cierre adicional Fase 3 — descubrimiento explícito
 
 Escalas físicas F2 `5703362`, push verificado. Descubrimiento local mediante

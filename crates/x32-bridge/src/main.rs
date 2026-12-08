@@ -44,6 +44,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let code = x32_bridge::token()?;
     // Ephemeral pairing code displayed only to the local operator; never in a URL.
     println!("Emparejamiento temporal (5 minutos): {code}");
+    let mut additional_pairings = vec![];
+    for (index, arg) in args.iter().enumerate() {
+        if arg != "--pair-iem" {
+            continue;
+        }
+        let bus: u8 = args
+            .get(index + 1)
+            .ok_or("Falta bus de emparejamiento")?
+            .parse()?;
+        if !(1..=16).contains(&bus) || additional_pairings.len() >= 16 {
+            return Err("Bus/cantidad de emparejamientos inválido".into());
+        }
+        let temporary = x32_bridge::token()?;
+        println!("Emparejamiento IEM bus {bus} (5 minutos): {temporary}");
+        additional_pairings.push((temporary, Role::Iem(bus)));
+    }
     let session = if let Some(endpoint) = option("--mixer") {
         Some(x32_core::session::Session::connect(endpoint.parse()?).await?)
     } else {
@@ -56,6 +72,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             role,
             dist: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui/dist"),
             pairing_code: code,
+            additional_pairings,
         },
         session,
     );

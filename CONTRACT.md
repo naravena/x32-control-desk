@@ -283,3 +283,12 @@ segundo y devuelve hasta 32 `{endpoint,name,model,firmware}`. La dirección es
 la del remitente UDP, no una IP anunciada dentro del payload. No conecta,
 suscribe ni escribe mezcla y no altera la sesión actual. El usuario elige un
 resultado y después conecta explícitamente. No se expone escaneo LAN por bridge.
+# Emparejamientos simultáneos del bridge
+
+El operador puede iniciar `--pair-iem N` (hasta 16 invitaciones adicionales).
+Cada código aleatorio, temporal y de un uso fija el rol/bus en servidor; el
+cliente no puede elegirlo en el JSON. FOH e IEM comparten sesión core pero
+reciben proyecciones diferentes. Cinco códigos incorrectos bloquean nuevas
+altas hasta reiniciar el bridge; no revocan clientes ya autenticados. Las
+escrituras aceptadas se serializan en core, valores absolutos, último valor
+observado prevalece; no hay sincronización cliente→cliente ni replay.
