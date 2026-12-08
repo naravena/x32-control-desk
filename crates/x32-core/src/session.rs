@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub connected: bool,
     pub controls: Vec<Control>,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Write {
     pub session_id: String,
     pub target: Target,
@@ -76,7 +78,7 @@ impl Session {
     }
 }
 async fn run(
-    socket: UdpSocket,
+    mut socket: UdpSocket,
     mut state: State,
     snapshots: watch::Sender<Snapshot>,
     mut actions: mpsc::Receiver<Action>,
@@ -117,6 +119,9 @@ async fn run(
             },
             _=health.tick()=>{
                 if last_response.elapsed()>Duration::from_secs(5){
+                    // A fresh local port prevents replies queued for the previous epoch
+                    // from restoring obsolete observations after reconnect.
+                    if let Ok(peer)=socket.peer_addr() && let Ok(fresh)=UdpSocket::bind(if peer.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await && fresh.connect(peer).await.is_ok(){socket=fresh;}
                     state=State::default();next=0;last_response=Instant::now();
                     while let Ok(action)=actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.revision+=1;});

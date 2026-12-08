@@ -2,6 +2,15 @@
 
 ## Adaptador de sesión core — Fase 1
 
+Fase 3: comandos IPC `connect({mode,endpoint})`, `disconnect`, `snapshot`,
+`write({command: CoreWrite})`, `read_presets`, `save_presets({file: PresetFile})`.
+Solo ventana principal local, sin plugins shell/fs/http genéricos. PresetFile
+v1: presets por nombre y campos Setting, legacyRows preservadas; ubicación
+inyectada desde app_data_dir. No se toca el directorio de datos legacy.
+La conexión siempre cierra sesión anterior y DEMO anterior antes de abrir otra.
+Error IPC de momento string español; sobre tipado de errores aún pendiente.
+No se declara IPC binario completado: los medidores siguen pendientes.
+
 Fase 2 añade `DeskTransport` (connect, disconnect, snapshot, write, dispose) para
 IPC Tauri o bridge mismo origen. No hay simulación TS. El store ignora revisiones
 antiguas; cambio de sesión cancela gestos/valores pendientes. Durante gesto no

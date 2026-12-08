@@ -9,7 +9,7 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 0 — Base, referencia y Bun | Completada; revisión antes de Fase 1 |
 | 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
 | 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
-| 3 — Tauri Windows | Pendiente |
+| 3 — Tauri Windows | IPC y build Windows implementados; descubrimiento y binario de medidores pendientes |
 | 4A–4D — Funciones avanzadas | Pendiente |
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
@@ -80,6 +80,20 @@ Pendientes: comparativa visual multipantalla/DPI, dos punteros en navegador,
 doble toque, envíos, medidores canvas, curva EQ y vistas avanzadas. No se
 presentan pantallas pendientes como funcionales ni DEMO como conectada sin core.
 Siguiente: Fase 3, conexión IPC para probar el mezclador contra core/sim.
+
+### Fase 3 — host Windows
+
+Tauri v2 en workspace, lib móvil y ejecutable Windows, capabilities locales
+mínimas, CSP y comandos Bun/devUrl/frontendDist. Host no contiene dominio;
+conecta/desconecta Real o sim loopback DEMO cerrando sesión anterior. Presets
+usan app_data_dir inyectado; no migración automática ni acceso a datos legacy.
+Build Windows correcto; icono local mínimo requerido por tauri-build.
+Nuevo puerto UDP en cada reconexión para aislar respuestas de época anterior.
+Prueba IPC mock: iniciar DEMO, snapshot, rechazo de sesión antigua, desconexión.
+No se ejecuta prueba física sobre Rack; firmware y descubrimiento automáticos
+no integrados todavía. Pendientes: medidores IPC raw, eventos discretos ordenados,
+errores IPC tipados y recorrido GUI real. Son límites de implementación, no
+validación física. Siguiente entrega: Fase 4A con los límites de core explícitos.
 
 | Función actual | Legacy conservado | v2 Fase 0 |
 |---|---|---|

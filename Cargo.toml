@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/x32-core", "crates/x32-cli", "crates/x32-sim", "crates/x32-bridge"]
+members = ["crates/x32-core", "crates/x32-cli", "crates/x32-sim", "crates/x32-bridge", "src-tauri"]
 exclude = ["legacy"]
 resolver = "3"
 

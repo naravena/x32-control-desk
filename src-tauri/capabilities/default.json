@@ -1,0 +1,7 @@
+{
+  "$schema":"../gen/schemas/desktop-schema.json",
+  "identifier":"main",
+  "description":"Solo la ventana local principal; sin shell, filesystem ni HTTP genéricos.",
+  "windows":["main"],
+  "permissions":["core:default"]
+}
