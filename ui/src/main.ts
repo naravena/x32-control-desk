@@ -1,6 +1,56 @@
-// Shell only. Functional mixing UI belongs to phase 2.
-const themeButton = document.querySelector<HTMLButtonElement>("#themeButton");
-themeButton?.addEventListener("click", () => {
-  const light = document.documentElement.classList.toggle("theme-light");
-  themeButton.setAttribute("aria-pressed", String(light));
-});
+import {PlatformTransport} from "./desk-transport";
+import {Store} from "./store";
+import {key, strip} from "./components";
+import type {StripView} from "./components";
+import type {CoreWrite, SessionMode} from "./types/contract";
+const transport = new PlatformTransport(); const store = new Store();
+const content = document.querySelector<HTMLElement>("#viewContent");
+const heading = document.querySelector<HTMLElement>("#viewHeading");
+const status = document.querySelector<HTMLElement>("#topStatus");
+const views = new Map<string, StripView>(); let mode: SessionMode | null = null; let view = "Mezclador"; let layer = "channel"; let stopped = false;
+const failed = (error: unknown): void => {const toast = document.querySelector<HTMLElement>("#toast"); if (toast) {toast.textContent = error instanceof Error ? error.message : "Solicitud rechazada"; toast.classList.add("show"); setTimeout(() => toast.classList.remove("show"), 5000);}};
+async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected) throw new Error("Sin estado observado"); await transport.write({...command, sessionId: session.sessionId});}
+function button(text: string, action: () => void): HTMLButtonElement {const result = document.createElement("button"); result.className = "button"; result.textContent = text; result.addEventListener("click", action); return result;}
+function render(): void {
+  if (!content) return;
+  for (const item of views.values()) item.cancel(); views.clear(); content.replaceChildren();
+  if (heading) heading.textContent = view;
+  if (view === "Mezclador") {
+    const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
+    for (const [kind,label] of [["channel","Entradas"],["aux","Aux"],["fxReturn","Retornos FX"],["bus","Buses"],["dca","DCA"],["matrix","Matrices"],["muteGroup","Mute groups"]]) toolbar.append(button(label ?? "", () => {layer = kind ?? "channel"; render();}));
+    const consoleArea = document.createElement("div"); consoleArea.className = "desk-console";
+    const bank = document.createElement("div"); bank.className = "desk-bank"; const main = document.createElement("aside"); main.className = "master-strip"; main.setAttribute("aria-label","Salida principal");
+    const controls = store.current?.controls ?? []; const unique = new Map(controls.map(c => [key(c.target), c.target]));
+    for (const [id,target] of unique) if (target.kind === layer || target.kind === "main") {const tile = strip(target, write, failed); views.set(id, tile); (target.kind === "main" ? main : bank).append(tile.element);}
+    if (!unique.size) {const message = document.createElement("p"); message.className = "phase-notice"; message.textContent = "Sin sesión. Abre Configuración y conecta una mesa o inicia DEMO mediante core Rust."; bank.append(message);}
+    consoleArea.append(bank, main); content.append(toolbar, consoleArea); update(); return;
+  }
+  const panel = document.createElement("section"); panel.className = "phase-notice"; content.append(panel);
+  if (view === "Configuración") {
+    const label = document.createElement("label"); label.textContent = "IP y puerto de la mesa "; const endpoint = document.createElement("input"); endpoint.placeholder = "192.168.1.113:10023"; label.append(endpoint); panel.append(label);
+    const connect = (next: SessionMode): void => {void transport.connect(next, next === "real" ? endpoint.value : null).then(() => {mode = next; store.clear(); return refresh();}).then(render).catch(failed);};
+    panel.append(button("Conectar Real", () => connect("real")),button("Iniciar DEMO aislada", () => connect("demo")),button("Desconectar", () => {void transport.disconnect().then(() => {mode = null; store.clear(); render(); update();}).catch(failed);}));
+    return;
+  }
+  const message = document.createElement("p"); message.textContent = `${view}: capacidad pendiente; no se envían órdenes desde esta vista. La función existente sigue disponible en legacy.`; panel.append(message);
+  if (view === "Procesado") {const phantom = button("+48 V — preamp físico desconocido", () => {}); phantom.disabled = true; panel.append(phantom);}
+}
+function update(): void {
+  const session = store.current; const text = session?.connected ? mode === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";
+  for (const id of ["#topStatus","#sideStatus","#footerStatus"]) {const label = document.querySelector(id); if (label) label.textContent = text;}
+  for (const [id,tile] of views) tile.update(session?.controls.filter(c => key(c.target) === id) ?? [], session?.connected ?? false);
+}
+async function refresh(): Promise<void> {
+  const next = await transport.snapshot(); if (!next) return;
+  const change = store.update(next); if (change === "session") render(); else if (change === "state") update();
+}
+for (const nav of document.querySelectorAll<HTMLButtonElement>("[data-action=nav]")) {nav.disabled = false; nav.addEventListener("click", () => {view = nav.dataset["view"] ?? "Mezclador"; render();});}
+const theme = document.querySelector<HTMLButtonElement>("#themeButton");
+theme?.addEventListener("click", () => {const light = document.documentElement.classList.toggle("theme-light"); theme.setAttribute("aria-pressed",String(light));});
+const menu = document.querySelector<HTMLButtonElement>(".top-menu");
+if (menu) {menu.disabled = false; menu.addEventListener("click", () => {const dialog = document.createElement("dialog"); dialog.className = "confirm-dialog"; const label = document.createElement("label"); label.textContent = "Ancho de pista "; const width = document.createElement("input"); width.type = "range"; width.min = "90"; width.max = "180"; width.value = "110"; width.addEventListener("input", () => document.documentElement.style.setProperty("--desk-strip-width",`${width.value}px`)); label.append(width); dialog.append(label,button("Cerrar", () => {dialog.close();dialog.remove();})); document.body.append(dialog);dialog.showModal();});}
+if (status) status.textContent = "SIN CONEXIÓN";
+render();
+async function poll(): Promise<void> {if (stopped) return; if (!document.hidden && store.current) {try {await refresh();} catch (error) {store.clear(); for (const tile of views.values()) tile.cancel(); update(); failed(error);}} setTimeout(() => void poll(),100);}
+void poll();
+window.addEventListener("pagehide", () => {stopped = true; for (const tile of views.values()) tile.cancel();transport.dispose();});

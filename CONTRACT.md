@@ -2,6 +2,13 @@
 
 ## Adaptador de sesión core — Fase 1
 
+Fase 2 añade `DeskTransport` (connect, disconnect, snapshot, write, dispose) para
+IPC Tauri o bridge mismo origen. No hay simulación TS. El store ignora revisiones
+antiguas; cambio de sesión cancela gestos/valores pendientes. Durante gesto no
+se sobrescribe el input por cambios externos; al soltar se envía el último valor
+absoluto y se espera observación. Los snapshots son sondeos seriales, no un
+canal de eventos discretos ordenados: esa integración queda pendiente.
+
 `CoreSnapshot`/`CoreWrite`/`Control`/`Target` y `Parameter` en el espejo TS
 corresponden a los DTO serde Rust de sesión (no reemplazan todavía el sobre
 de transporte). `CoreSnapshot`: sessionId string decimal efímero, revision

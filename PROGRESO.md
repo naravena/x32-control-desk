@@ -8,7 +8,7 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 |---|---|
 | 0 — Base, referencia y Bun | Completada; revisión antes de Fase 1 |
 | 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
-| 2 — Interfaz adjunta | Pendiente |
+| 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
 | 3 — Tauri Windows | Pendiente |
 | 4A–4D — Funciones avanzadas | Pendiente |
 | 5 — Bridge/web/iOS | Pendiente |
@@ -65,6 +65,21 @@ Hardware/capturas reales ausentes. Sin rutas nuevas activas ni preamp físico.
 Puertas UI y Rust correctas; clippy autocorrección requirió corrección manual
 de as_chunks y fue validado de nuevo. Continúa Fase 2 con límites explícitos;
 la Fase 1 no se marca totalmente aceptada por integración pendiente.
+
+### Fase 2 — presentación y gestos
+
+Navegación española, transporte único IPC/bridge (sin fórmulas ni simulador TS),
+store con revisión, tiras derivadas del catálogo core, Main separado y MG,
+faders accesibles nativos, mute/solo absolutos sobre observado, captura por
+pointer ID y reconciliación sin sobrescribir un gesto. Throttle 33 ms,
+una escritura en vuelo y último valor garantizado; cancelación descarta cola.
+Apariencia modal no desplaza mezcla. No se repinta DOM por snapshot ordinario.
+Pruebas Bun: 4 correctas (9 aserciones), tipos/lint/build correctos. Rust no
+cambia: se conservan puertas correctas de Fase 1. Referencia intacta.
+Pendientes: comparativa visual multipantalla/DPI, dos punteros en navegador,
+doble toque, envíos, medidores canvas, curva EQ y vistas avanzadas. No se
+presentan pantallas pendientes como funcionales ni DEMO como conectada sin core.
+Siguiente: Fase 3, conexión IPC para probar el mezclador contra core/sim.
 
 | Función actual | Legacy conservado | v2 Fase 0 |
 |---|---|---|

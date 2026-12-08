@@ -70,3 +70,10 @@ export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
 export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]}
 export interface CoreWrite {sessionId: string; target: Target; parameter: Parameter; value: Setting}
+export interface DeskTransport {
+  connect(mode: SessionMode, endpoint: string | null): Promise<void>;
+  disconnect(): Promise<void>;
+  snapshot(): Promise<CoreSnapshot | null>;
+  write(command: CoreWrite): Promise<void>;
+  dispose(): void;
+}
