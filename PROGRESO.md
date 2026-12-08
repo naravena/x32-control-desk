@@ -12,7 +12,8 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 3 — Tauri Windows | IPC y build Windows implementados; descubrimiento y binario de medidores pendientes |
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
-| 4C–4D — Funciones avanzadas | Pendiente |
+| 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
+| 4D — Show Control | Pendiente |
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
 
@@ -48,6 +49,16 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Matriz inicial de paridad v2
+
+### Fase 4C — Monitor y configuración Talkback
+
+Core/sim/contrato/transporte/UI comparten controles observados individuales
+Monitor level/dim/mono/mute y Talkback A/B level/dim/latch, con rangos/tipos
+validados sin comandos OSC genéricos. Controles de utilidad quedan deshabilitados
+al perder sesión. Activación mantener/fijo y destinos Talkback no expuestos:
+contrato de liberación segura/destmap no acreditado. Oscilador/USB/tarjeta
+requieren documentación/firmware; no se inventa driver ni DAW. Legacy intacto.
+Siguiente: 4D, lectura de Show sin recalls dudosos.
 
 ### Fase 1 — sesión asíncrona y protocolo
 

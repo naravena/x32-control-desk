@@ -1,5 +1,14 @@
 # Contrato X32Transport v1 — borrador de base
 
+## 4C — utilidades conocidas
+
+Target añade monitor/talkA/talkB sin índice; Parameter añade level/dim/mono/latch.
+level es Float normalizado 0–1, los demás bool; mute de monitor es directo,
+no inverso de mix/on. Solo combinaciones documentadas: monitor level/dim/mono/mute,
+Talkback A/B level/dim/latch. Estado individual desconocido bloquea escritura.
+No se expone activación Talkback ni destmap, oscilador, USB o tarjeta/DAW.
+Los mismos comandos write/session/rangos del transporte existente se aplican.
+
 ## 4A — guardas sensibles, no rutas habilitadas
 
 ## 4B — FX conocido

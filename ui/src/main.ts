@@ -9,6 +9,7 @@ const heading = document.querySelector<HTMLElement>("#viewHeading");
 const status = document.querySelector<HTMLElement>("#topStatus");
 const views = new Map<string, StripView>(); let mode: SessionMode | null = null; let view = "Mezclador"; let layer = "channel"; let stopped = false;
 const fxInputs = new Map<string, HTMLInputElement>(); let fxSignature = "";
+const utilityInputs = new Map<string, HTMLInputElement>();
 const failed = (error: unknown): void => {const toast = document.querySelector<HTMLElement>("#toast"); if (toast) {toast.textContent = error instanceof Error ? error.message : "Solicitud rechazada"; toast.classList.add("show"); setTimeout(() => toast.classList.remove("show"), 5000);}};
 async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected) throw new Error("Sin estado observado"); await transport.write({...command, sessionId: session.sessionId});}
 function button(text: string, action: () => void): HTMLButtonElement {const result = document.createElement("button"); result.className = "button"; result.textContent = text; result.addEventListener("click", action); return result;}
@@ -16,6 +17,7 @@ function render(): void {
   if (!content) return;
   for (const item of views.values()) item.cancel(); views.clear(); content.replaceChildren();
   fxInputs.clear(); fxSignature = JSON.stringify(store.current?.fx?.map(slot => slot.algorithm));
+  utilityInputs.clear();
   if (heading) heading.textContent = view;
   if (view === "Mezclador") {
     const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
@@ -45,6 +47,16 @@ function render(): void {
     const label = document.createElement("label"); label.textContent = "IP y puerto de la mesa "; const endpoint = document.createElement("input"); endpoint.placeholder = "192.168.1.113:10023"; label.append(endpoint); panel.append(label);
     const connect = (next: SessionMode): void => {void transport.connect(next, next === "real" ? endpoint.value : null).then(() => {mode = next; store.clear(); return refresh();}).then(render).catch(failed);};
     panel.append(button("Conectar Real", () => connect("real")),button("Iniciar DEMO aislada", () => connect("demo")),button("Desconectar", () => {void transport.disconnect().then(() => {mode = null; store.clear(); render(); update();}).catch(failed);}));
+    const title = document.createElement("h2"); title.textContent = "Monitor / Talkback"; panel.append(title);
+    const labels: Record<string,string> = {monitor:"Monitor",talkA:"Talkback A",talkB:"Talkback B",level:"Nivel normalizado",dim:"Atenuación",mono:"Mono",mute:"Mute",latch:"Modo fijo"};
+    for (const control of store.current?.controls.filter(c => ["monitor","talkA","talkB"].includes(c.target.kind)) ?? []) {
+      const label = document.createElement("label"); label.textContent = `${labels[control.target.kind] ?? control.target.kind} · ${labels[control.parameter] ?? control.parameter} `;
+      const input = document.createElement("input"); input.type = control.parameter === "level" ? "number" : "checkbox"; input.min = "0"; input.max = "1"; input.step = "0.01"; input.disabled = !store.current?.connected || control.observed === null;
+      if (typeof control.observed === "number") input.value = String(control.observed); else input.checked = control.observed === true;
+      input.addEventListener("change", () => {if (input.validity.valid) void write({target:control.target,parameter:control.parameter,value:input.type === "checkbox" ? input.checked : Number(input.value)}).catch(failed);});
+      utilityInputs.set(`${key(control.target)}:${control.parameter}`,input); label.append(input); panel.append(label,document.createElement("br"));
+    }
+    const limitation = document.createElement("p"); limitation.textContent = "Activación Talkback y destinos, oscilador, USB y tarjeta: contrato no acreditado; no disponibles. No se implementa un driver ni integración DAW."; panel.append(limitation);
     return;
   }
   const message = document.createElement("p"); message.textContent = `${view}: capacidad pendiente; no se envían órdenes desde esta vista. La función existente sigue disponible en legacy.`; panel.append(message);
@@ -53,8 +65,10 @@ function render(): void {
 }
 function update(): void {
   const session = store.current; const text = session?.connected ? mode === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";
+  if (!session?.connected) {for (const input of [...fxInputs.values(),...utilityInputs.values()]) input.disabled = true;}
   for (const id of ["#topStatus","#sideStatus","#footerStatus"]) {const label = document.querySelector(id); if (label) label.textContent = text;}
   for (const [id,tile] of views) tile.update(session?.controls.filter(c => key(c.target) === id) ?? [], session?.connected ?? false);
+  for (const control of session?.controls ?? []) {const input = utilityInputs.get(`${key(control.target)}:${control.parameter}`); if (input) {input.disabled = !session?.connected || control.observed === null; if (document.activeElement !== input) {if (typeof control.observed === "number") input.value = String(control.observed);else input.checked = control.observed === true;}}}
   if (view === "Rack FX") {
     if (JSON.stringify(session?.fx?.map(slot => slot.algorithm)) !== fxSignature) {render(); return;}
     for (const slot of session?.fx ?? []) for (const parameter of slot.parameters) {const input = fxInputs.get(`${slot.slot}:${parameter.index}`); if (input) {input.disabled = !session?.connected || parameter.raw === null; if (document.activeElement !== input) input.value = String(parameter.raw ?? "");}}

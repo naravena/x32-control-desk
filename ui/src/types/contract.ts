@@ -64,8 +64,8 @@ export interface X32Transport {
 }
 
 /** Core session adapter v1, used by Tauri/bridge; no OSC paths. */
-export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind: "main" | "mono"};
-export type Parameter = "fader" | "mute" | "solo" | "name" | "color";
+export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind: "main" | "mono" | "monitor" | "talkA" | "talkB"};
+export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" | "dim" | "mono" | "latch";
 export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
 export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]; fx?: FxSlot[]}

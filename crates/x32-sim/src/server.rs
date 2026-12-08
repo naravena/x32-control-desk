@@ -29,6 +29,7 @@ impl Simulator {
                     Parameter::Fader => Setting::Number(-10.0),
                     Parameter::Name => Setting::Text("DEMO".into()),
                     Parameter::Color => Setting::Number(0.0),
+                    Parameter::Level => Setting::Number(0.5),
                     _ => Setting::Bool(false),
                 };
                 if let (Ok(path), Ok(value)) = (

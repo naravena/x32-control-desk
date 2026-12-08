@@ -35,6 +35,9 @@ pub enum Target {
     Main,
     Mono,
     MuteGroup { index: u8 },
+    Monitor,
+    TalkA,
+    TalkB,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +47,10 @@ pub enum Parameter {
     Solo,
     Name,
     Color,
+    Level,
+    Dim,
+    Mono,
+    Latch,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
@@ -71,6 +78,9 @@ pub fn prefix(target: &Target) -> Result<String, Error> {
         Target::MuteGroup { index } => ("config/mute", *index, 6),
         Target::Main => return Ok("/main/st".into()),
         Target::Mono => return Ok("/main/m".into()),
+        Target::Monitor => return Ok("/config/solo".into()),
+        Target::TalkA => return Ok("/config/talk/A".into()),
+        Target::TalkB => return Ok("/config/talk/B".into()),
     };
     if index == 0 || index > max {
         return Err(Error::Range);
@@ -83,6 +93,17 @@ pub fn prefix(target: &Target) -> Result<String, Error> {
 }
 pub fn address(target: &Target, parameter: Parameter) -> Result<String, Error> {
     let base = prefix(target)?;
+    if matches!(target, Target::Monitor | Target::TalkA | Target::TalkB) {
+        let suffix = match parameter {
+            Parameter::Level => "level",
+            Parameter::Dim => "dim",
+            Parameter::Mute if matches!(target, Target::Monitor) => "mute",
+            Parameter::Mono if matches!(target, Target::Monitor) => "mono",
+            Parameter::Latch if !matches!(target, Target::Monitor) => "latch",
+            _ => return Err(Error::Permission),
+        };
+        return Ok(format!("{base}/{suffix}"));
+    }
     if let Target::MuteGroup { .. } = target {
         return if parameter == Parameter::Mute {
             Ok(base)
@@ -120,7 +141,7 @@ pub fn address(target: &Target, parameter: Parameter) -> Result<String, Error> {
                 },
             Parameter::Name => "config/name",
             Parameter::Color => "config/color",
-            Parameter::Solo => return Err(Error::Permission),
+            _ => return Err(Error::Permission),
         }
     ))
 }
@@ -142,7 +163,13 @@ pub fn targets() -> Vec<Target> {
     for index in 1..=6 {
         result.extend([Target::Matrix { index }, Target::MuteGroup { index }]);
     }
-    result.extend([Target::Main, Target::Mono]);
+    result.extend([
+        Target::Main,
+        Target::Mono,
+        Target::Monitor,
+        Target::TalkA,
+        Target::TalkB,
+    ]);
     result
 }
 pub fn fader_db(raw: f32) -> Result<f32, Error> {
@@ -178,13 +205,19 @@ pub fn to_value(target: &Target, parameter: Parameter, setting: &Setting) -> Res
     match (parameter, setting) {
         (Parameter::Fader, Setting::Number(v)) => Ok(Value::Float(fader_raw(*v)?)),
         (Parameter::Mute, Setting::Bool(v)) => Ok(Value::Int(i32::from(
-            if matches!(target, Target::MuteGroup { .. }) {
+            if matches!(target, Target::MuteGroup { .. } | Target::Monitor) {
                 *v
             } else {
                 !*v
             },
         ))),
         (Parameter::Solo, Setting::Bool(v)) => Ok(Value::Int(i32::from(*v))),
+        (Parameter::Dim | Parameter::Mono | Parameter::Latch, Setting::Bool(v)) => {
+            Ok(Value::Int(i32::from(*v)))
+        }
+        (Parameter::Level, Setting::Number(v)) if v.is_finite() && (0.0..=1.0).contains(v) => {
+            Ok(Value::Float(*v))
+        }
         (Parameter::Name, Setting::Text(v))
             if v.chars().count() <= 12 && !v.contains(['\0', '\n', '\r']) =>
         {
@@ -213,6 +246,10 @@ impl Default for State {
                 Parameter::Solo,
                 Parameter::Name,
                 Parameter::Color,
+                Parameter::Level,
+                Parameter::Dim,
+                Parameter::Mono,
+                Parameter::Latch,
             ] {
                 if let Ok(path) = address(&target, parameter) {
                     lookup.insert(path, controls.len());
@@ -238,17 +275,25 @@ impl State {
         };
         let control = &mut self.controls[index];
         let value = match (control.parameter, message.values.as_slice()) {
+            (Parameter::Level, [Value::Float(v)]) if v.is_finite() && (0.0..=1.0).contains(v) => {
+                Setting::Number(*v)
+            }
+            (Parameter::Dim | Parameter::Mono | Parameter::Latch, [Value::Int(v)])
+                if *v == 0 || *v == 1 =>
+            {
+                Setting::Bool(*v == 1)
+            }
             (Parameter::Fader, [Value::Float(v)]) => match fader_db(*v) {
                 Ok(db) => Setting::Number(db),
                 Err(_) => return false,
             },
-            (Parameter::Mute, [Value::Int(v)]) if *v == 0 || *v == 1 => {
-                Setting::Bool(if matches!(control.target, Target::MuteGroup { .. }) {
+            (Parameter::Mute, [Value::Int(v)]) if *v == 0 || *v == 1 => Setting::Bool(
+                if matches!(control.target, Target::MuteGroup { .. } | Target::Monitor) {
                     *v == 1
                 } else {
                     *v == 0
-                })
-            }
+                },
+            ),
             (Parameter::Solo, [Value::Int(v)]) if *v == 0 || *v == 1 => Setting::Bool(*v == 1),
             (Parameter::Name, [Value::Text(v)]) if v.chars().count() <= 12 => {
                 Setting::Text(v.clone())
