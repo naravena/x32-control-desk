@@ -82,6 +82,70 @@ async fn read_meter(
     Ok(tauri::ipc::Response::new(bytes))
 }
 #[tauri::command]
+async fn read_details(
+    session_id: String,
+    target: x32_core::state::Target,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<(), String> {
+    let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
+    session
+        .read_details(session_id, target)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn write_detail(
+    command: x32_core::details::DetailWrite,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<(), String> {
+    let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
+    session
+        .write_detail(command)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn apply_preset(
+    request: x32_core::presets::ApplyPreset,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<x32_core::presets::ApplyResult, String> {
+    let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
+    session
+        .apply_preset(request)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn events(
+    session_id: String,
+    after: String,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<x32_core::events::StateBatch, String> {
+    state
+        .lock()
+        .await
+        .session
+        .as_ref()
+        .ok_or("Sin sesión")?
+        .state_since(&session_id, &after)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn set_rta(
+    session_id: String,
+    active: bool,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<(), String> {
+    state
+        .lock()
+        .await
+        .session
+        .as_ref()
+        .ok_or("Sin sesión")?
+        .set_rta(&session_id, active)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
 async fn disconnect(state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
     state.lock().await.close();
     Ok(())
@@ -137,7 +201,12 @@ pub fn run() {
             write_fx,
             read_show,
             read_meter,
-            import_presets
+            import_presets,
+            read_details,
+            write_detail,
+            apply_preset,
+            events,
+            set_rta
         ]);
     let result = tauri::Builder::default()
         .manage(Mutex::new(Host::default()))

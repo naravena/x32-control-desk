@@ -70,3 +70,42 @@ fn rta_is_packed_i16_and_packet_length_exact() {
     assert_eq!(&packet[..4], b"X32M");
     assert!(meters::decode_blob(16, &blob).is_err());
 }
+
+#[test]
+fn output_aliases_keep_stereo_normalization_in_core() {
+    let mut blob = 49u32.to_le_bytes().to_vec();
+    for index in 0..49 {
+        let value = match index {
+            22 => 0.1f32,
+            23 => 0.5,
+            24 => 0.01,
+            _ => 1.0,
+        };
+        blob.extend_from_slice(&value.to_le_bytes());
+    }
+    let blocks = meters::blocks(2, &blob, 1, 7).expect("fixture");
+    let output = &blocks
+        .iter()
+        .find(|(kind, _)| *kind == 7)
+        .expect("logical outputs")
+        .1;
+    let main = f32::from_le_bytes(
+        output[32 + 22 * 4..32 + 23 * 4]
+            .try_into()
+            .expect("fixture"),
+    );
+    let mono = f32::from_le_bytes(
+        output[32 + 23 * 4..32 + 24 * 4]
+            .try_into()
+            .expect("fixture"),
+    );
+    assert!((main - (-6.0206)).abs() < 0.001);
+    assert!((mono - (-40.0)).abs() < 0.001);
+    assert!(
+        meters::bindings()
+            .iter()
+            .any(|binding| matches!(binding.target, Target::Main)
+                && binding.block == 7
+                && binding.index == 22)
+    );
+}

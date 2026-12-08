@@ -65,7 +65,7 @@ impl Default for RoutingCapability {
             firmware: None,
             preamp: None,
             write_supported: false,
-            reason: "Routage physique et firmware non vérifiés".into(),
+            reason: "Routing físico y firmware sin verificar".into(),
         }
     }
 }

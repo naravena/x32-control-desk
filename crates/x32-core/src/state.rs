@@ -27,6 +27,7 @@ pub enum Error {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Target {
     Channel { index: u8 },
+    Send { index: u8, bus: u8 },
     Aux { index: u8 },
     FxReturn { index: u8 },
     Bus { index: u8 },
@@ -38,6 +39,7 @@ pub enum Target {
     Monitor,
     TalkA,
     TalkB,
+    Analyzer,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +53,8 @@ pub enum Parameter {
     Dim,
     Mono,
     Latch,
+    Pan,
+    Source,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
@@ -68,6 +72,12 @@ pub struct Control {
     pub pending: Option<Setting>,
 }
 pub fn prefix(target: &Target) -> Result<String, Error> {
+    if let Target::Send { index, bus } = target {
+        if !(1..=32).contains(index) || !(1..=16).contains(bus) {
+            return Err(Error::Range);
+        }
+        return Ok(format!("/ch/{index:02}/mix/{bus:02}"));
+    }
     let (name, index, max) = match target {
         Target::Channel { index } => ("ch", *index, 32),
         Target::Aux { index } => ("auxin", *index, 8),
@@ -81,6 +91,8 @@ pub fn prefix(target: &Target) -> Result<String, Error> {
         Target::Monitor => return Ok("/config/solo".into()),
         Target::TalkA => return Ok("/config/talk/A".into()),
         Target::TalkB => return Ok("/config/talk/B".into()),
+        Target::Analyzer => return Ok("/-prefs/rta".into()),
+        Target::Send { .. } => return Err(Error::Range),
     };
     if index == 0 || index > max {
         return Err(Error::Range);
@@ -93,6 +105,30 @@ pub fn prefix(target: &Target) -> Result<String, Error> {
 }
 pub fn address(target: &Target, parameter: Parameter) -> Result<String, Error> {
     let base = prefix(target)?;
+    if matches!(target, Target::Analyzer) {
+        return if parameter == Parameter::Source {
+            Ok(format!("{base}/source"))
+        } else {
+            Err(Error::Permission)
+        };
+    }
+    if parameter == Parameter::Pan {
+        return if matches!(target, Target::Channel { .. }) {
+            Ok(format!("{base}/mix/pan"))
+        } else {
+            Err(Error::Permission)
+        };
+    }
+    if matches!(target, Target::Send { .. }) {
+        return Ok(format!(
+            "{base}/{}",
+            match parameter {
+                Parameter::Fader => "level",
+                Parameter::Mute => "on",
+                _ => return Err(Error::Permission),
+            }
+        ));
+    }
     if matches!(target, Target::Monitor | Target::TalkA | Target::TalkB) {
         let suffix = match parameter {
             Parameter::Level => "level",
@@ -149,6 +185,9 @@ pub fn targets() -> Vec<Target> {
     let mut result = Vec::new();
     for index in 1..=32 {
         result.push(Target::Channel { index });
+        for bus in 1..=16 {
+            result.push(Target::Send { index, bus });
+        }
     }
     for index in 1..=8 {
         result.extend([
@@ -163,6 +202,7 @@ pub fn targets() -> Vec<Target> {
     for index in 1..=6 {
         result.extend([Target::Matrix { index }, Target::MuteGroup { index }]);
     }
+    result.push(Target::Analyzer);
     result.extend([
         Target::Main,
         Target::Mono,
@@ -212,10 +252,17 @@ pub fn to_value(target: &Target, parameter: Parameter, setting: &Setting) -> Res
             },
         ))),
         (Parameter::Solo, Setting::Bool(v)) => Ok(Value::Int(i32::from(*v))),
+        (Parameter::Source, Setting::Number(v))
+            if v.is_finite() && v.fract() == 0.0 && crate::rta::valid_source(*v as i32) =>
+        {
+            Ok(Value::Int(*v as i32))
+        }
         (Parameter::Dim | Parameter::Mono | Parameter::Latch, Setting::Bool(v)) => {
             Ok(Value::Int(i32::from(*v)))
         }
-        (Parameter::Level, Setting::Number(v)) if v.is_finite() && (0.0..=1.0).contains(v) => {
+        (Parameter::Level | Parameter::Pan, Setting::Number(v))
+            if v.is_finite() && (0.0..=1.0).contains(v) =>
+        {
             Ok(Value::Float(*v))
         }
         (Parameter::Name, Setting::Text(v))
@@ -250,6 +297,8 @@ impl Default for State {
                 Parameter::Dim,
                 Parameter::Mono,
                 Parameter::Latch,
+                Parameter::Pan,
+                Parameter::Source,
             ] {
                 if let Ok(path) = address(&target, parameter) {
                     lookup.insert(path, controls.len());
@@ -266,6 +315,11 @@ impl Default for State {
     }
 }
 impl State {
+    pub fn control_at(&self, path: &str) -> Option<&Control> {
+        self.lookup
+            .get(path)
+            .and_then(|index| self.controls.get(*index))
+    }
     pub fn queries(&self) -> impl Iterator<Item = &str> {
         self.lookup.keys().map(String::as_str)
     }
@@ -275,7 +329,12 @@ impl State {
         };
         let control = &mut self.controls[index];
         let value = match (control.parameter, message.values.as_slice()) {
-            (Parameter::Level, [Value::Float(v)]) if v.is_finite() && (0.0..=1.0).contains(v) => {
+            (Parameter::Source, [Value::Int(v)]) if crate::rta::valid_source(*v) => {
+                Setting::Number(*v as f32)
+            }
+            (Parameter::Level | Parameter::Pan, [Value::Float(v)])
+                if v.is_finite() && (0.0..=1.0).contains(v) =>
+            {
                 Setting::Number(*v)
             }
             (Parameter::Dim | Parameter::Mono | Parameter::Latch, [Value::Int(v)])
@@ -303,7 +362,14 @@ impl State {
             }
             _ => return false,
         };
-        if control.pending.as_ref() == Some(&value) {
+        if control
+            .pending
+            .as_ref()
+            .is_some_and(|pending| match (pending, &value) {
+                (Setting::Number(left), Setting::Number(right)) => (*left - *right).abs() <= 0.0001,
+                _ => pending == &value,
+            })
+        {
             control.pending = None;
         }
         control.observed = Some(value);

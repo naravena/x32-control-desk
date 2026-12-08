@@ -64,11 +64,18 @@ export interface X32Transport {
 }
 
 /** Core session adapter v1, used by Tauri/bridge; no OSC paths. */
-export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind: "main" | "mono" | "monitor" | "talkA" | "talkB"};
-export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" | "dim" | "mono" | "latch";
+export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind:"send";index:number;bus:number} | {kind: "main" | "mono" | "monitor" | "talkA" | "talkB" | "analyzer"};
+export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" | "dim" | "mono" | "latch" | "pan" | "source";
 export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
-export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; mode?: SessionMode; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null}
+export interface CoreSnapshot {sessionId: string; revision: number; discreteCursor?:string; connected: boolean; writeSupported?:boolean; identity?:{name:string;model:string;firmware:string}|null; mode?: SessionMode; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null; details?: DetailView | null;meterBindings?:MeterBinding[];rtaSources?:{id:number;label:string}[]}
+export interface MeterBinding {target:Target;block:number;index:number;kind:"level"|"gate"|"comp";label:string}
+export type DiscreteChange = {kind:"control";control:Control}|{kind:"details";view:DetailView}|{kind:"fx";slots:FxSlot[]};
+export interface StateBatch {snapshot:CoreSnapshot;sessionId:string;cursor:string;resync:boolean;events:{sequence:string;change:DiscreteChange}[]}
+export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean";minimum:number;maximum:number;unit:string;observed:Setting|null}[]}
+export interface DetailWrite {sessionId:string;target:Target;key:string;value:Setting}
+export interface ApplyPreset {sessionId:string;target:Target;confirmed:boolean;values:Record<string,Setting>}
+export interface ApplyResult {total:number;sent:number;outcome:ApplyOutcome;message:string}
 export interface SceneInfo {index: number; name: string; notes: string}
 export interface FxSlot {slot: number; algorithm: number | null; name: string; supported: boolean; parameters: {index: number; label: string; raw: number | null}[]}
 export interface FxWrite {sessionId: string; slot: number; algorithm: number; index: number; raw: number}
@@ -81,7 +88,7 @@ export type ApplyOutcome = "Observed" | "Pending" | "Unknown" | "Rejected";
 export interface DeskTransport {
   connect(mode: SessionMode, endpoint: string | null): Promise<void>;
   disconnect(): Promise<void>;
-  snapshot(): Promise<CoreSnapshot | null>;
+  snapshot(fresh?: boolean): Promise<CoreSnapshot | null>;
   write(command: CoreWrite): Promise<void>;
   writeFx(command: FxWrite): Promise<void>;
   readShow(sessionId: string): Promise<void>;
@@ -90,5 +97,10 @@ export interface DeskTransport {
   readPresets(): Promise<PresetFile>;
   savePresets(file: PresetFile): Promise<void>;
   importPresets(text: string): Promise<PresetFile>;
+  readDetails(sessionId: string, target: Target): Promise<void>;
+  writeDetail(command: DetailWrite): Promise<void>;
+  applyPreset(request: ApplyPreset): Promise<ApplyResult>;
+  events(sessionId: string, after: string): Promise<StateBatch>;
+  setRta(sessionId:string,active:boolean):Promise<void>;
   dispose(): void;
 }

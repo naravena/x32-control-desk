@@ -1,5 +1,67 @@
 # Contrato X32Transport v1 — borrador de base
 
+## Cierre adicional — estado discreto y medidores
+
+Snapshot.discreteCursor es string decimal u64. `events({sessionId,after})`
+devuelve StateBatch: snapshot coherente hasta cursor, sessionId, cursor,
+resync y eventos ordenados {sequence:string,change}. Change: control{control},
+details{view} o fx{slots}; solo datos semánticos, nunca rutas OSC. Log acotado
+a 256 cambios: desbordamiento exige resync explícito a snapshot, sin replay de
+escrituras. IEM recibe solo cambios de sus controles; cursor global no revela
+valores de otros destinos. Suscripción por sondeo serial liberada con dispose,
+sin colas por cliente. WS conserva snapshots/buffers binarios latest separados.
+
+Snapshot.meterBindings asigna target/bloque/índice/kind/label desde core.
+Bloque binario propio 7: 24 niveles de salida dBFS, con Main L/R combinado por
+máximo en Rust y Mono separado. UI no conoce posiciones de OSC ni combina
+señales. Los envíos muestran explícitamente nivel de entrada, no nivel del envío.
+Gate/comp usan GR positiva por bloques 2/3/5 y equivalentes accesibles DOM.
+Identidad visual de entidad independiente del orden de claves JSON entre IPC y
+bridge. Paquetes de épocas anteriores no pintan controles de la nueva sesión.
+
+RTA backend: Snapshot.rtaSources; target analyzer/parameter source enum validado
+en core. `set_rta({sessionId,active})` solo FOH, lease de 3 s que debe renovarse;
+cierre/expiración deja de renovar /meters/15 y limpia bloque 6. No activa RTA
+al montar/conectar. La vista RTA todavía no se ha integrado en este cierre.
+
+`apply_preset({request})`: sessionId, target, confirmed y values por clave
+semántica. Core exige confirmación, valida toda la selección antes del primer
+envío y revalida cada campo en actor. Resultado {total,sent,outcome,message}:
+Pending tras envío UDP, Rejected si nada salió, Unknown ante fallo parcial.
+Sin transacciones, reintentos ni Undo inventado. Cambiar canal/sesión invalida
+lo pendiente. La UI confirma preset y destino leído; importar nunca lo aplica.
+
+CoreSnapshot añade identity {name,model,firmware} solo desde xinfo ,ssss válido,
+y writeSupported false hasta modelo X32/M32 reconocido. Toda escritura core
+revalida esa capacidad además del campo observado; modelo desconocido es solo
+lectura. DEMO sigue etiquetada por Mode Rust, no por el nombre del modelo.
+La proyección sintética de mensajes ahora reside en core::emulator; x32-sim
+solo conoce transporte/fallos de red, no duplica rutas OSC ni reglas de mezcla.
+
+## Cierre adicional Fase 2 — envíos y edición de tiras
+
+`read_details({sessionId,target})` selecciona canal 1–32 o bus 1–16 y consulta
+solo sus parámetros, pautados sin escribir defaults. CoreSnapshot.details
+contiene target y properties (key semántica, label, kind number/integer/boolean,
+minimum, maximum, unit y observed anulable). Catálogo extraído de mensajes
+EQ/Gate/Dinámica existentes; no gain analógico ni phantom. `write_detail`
+revalida sesión, destino seleccionado, clave de catálogo, tipo, rango y lectura
+individual. Cambiar selección invalida órdenes del panel previo. Bus: seis
+bandas EQ; canal: cuatro, HPF/trim/polaridad/grupos/puerta/dinámica. Unidades
+normalizadas explícitas, sin duplicar conversiones en TS ni inventar curva DSP.
+FOH puede seleccionar/escribir; IEM no recibe details ni puede forjar esta API.
+La selección de procesado es compartida por FOH; último cambio invalida panel
+anterior. UI mantiene foco y no reconstruye controles por cambio de valor.
+
+Target send añade index 1–32 y bus 1–16; solo fader/mute, separados de mezcla
+principal. Fader conserva dB/curva core; mute se traduce a on absoluto. IEM
+puede observar/escribir solo sus envíos y bus asignado; los demás se filtran.
+Parameter pan solo en channel, normalizado 0 izquierda / 0,5 centro / 1 derecha.
+Nombres/colores editables solo con lectura conocida. La comparación de eco
+numérico tolera 0,0001 para redondeo f32; nunca se confirma solo por enviar UDP.
+El barrido inicial no se reinicia a mitad al renovar xremote, evitando que
+catálogos largos de envíos dejen controles finales sin consultar.
+
 ## Cierre adicional Fase 1 — presets
 
 `import_presets({text})` valida/convierte TSV legacy de 24/49/51 columnas a

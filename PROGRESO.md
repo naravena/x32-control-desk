@@ -17,7 +17,7 @@ Estado actual: Fase 0 completa; entregas 1–6 con avances compilables pero **si
 | 5 — Bridge/web/iOS | Bridge autenticado, proyección IEM y binario; Safari/QR/multirrol y PWA completa pendientes |
 | 6 — Android/CI | CI/Windows preparado; Android bloqueado por SDK/NDK/proyecto generado, aceptación física pendiente |
 
-HEAD base de esta continuación: `c2ab07e`. Cierres: F1 `e542c52`, F2 `0369f77`, F3 `e77d0a2`, 4A `e483d08`, 4B `78495b7`, 4C `9d27e4d`, 4D `d4318b7`, F5 `1b3254a`; F6 es el commit que contiene esta entrada (consultar git log -1). Push verificado hasta F5. Rama: `agents/lee-agents-md-y-el-apartado-migracio-n`.
+HEAD base de esta continuación: `c2ab07e`. Cierres: F1 `e542c52`, F2 `0369f77`, F3 `e77d0a2`, 4A `e483d08`, 4B `78495b7`, 4C `9d27e4d`, 4D `d4318b7`, F5 `1b3254a`; F6 `1bb266d` y presets adicionales F1 `6200360`, con push verificado. El cierre adicional F2 es el commit que contiene su entrada (consultar git log). Rama: `agents/lee-agents-md-y-el-apartado-migracio-n`.
 ### Autorización de continuidad (usuario, 2026-12-08)
 
 El usuario autoriza ejecutar **todas las fases pendientes en orden**, incluidas
@@ -47,6 +47,44 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
+
+### Cierre adicional Fase 2 — envíos y tiras
+
+Último cierre: eventos discretos ordenados con log 256, cursor decimal u64,
+snapshot coherente y resync explícito; consumidos por IPC/bridge sin coalescer
+mute on/off. Prueba sim verifica ambas transiciones en orden. Presets ahora
+aplican con confirmación, prevalidación completa y revalidación por campo;
+resultado UDP Pending/Unknown/Rejected, sin reintentos ni transacción fingida.
+Medidores/GR/Main/salidas asignados solo por core y bloque propio 7; clave UI
+canónica corrige orden de propiedades JSON que impedía pintar por bridge.
+Edge headless aislado: pairing y DEMO reales, niveles binarios visibles, seis
+viewports (720×560,1280×720,1920×1080,3840×2160,360×780,390×844), tema claro,
+dos punteros/último valor y foco/scroll correctos. Detectados y corregidos
+MUTE fuera de vista y desbordamiento de elemento accesible. Esto es emulación,
+no hardware, DPI físico ni Safari. Script QA reutilizable sin descargar browser.
+Puertas finales: UI typecheck/lint/build, 8 tests/21 aserciones; fmt/clippy y tests workspace correctos; QA Edge repetida contra bridge recompilado. Backend RTA con lease 3 s listo e inactivo por defecto; vista pendiente siguiente.
+
+512 envíos canal→bus separados de mezcla principal, fader/mute tipados con
+guardas de estado/rango, simulador y permisos IEM por bus. UI indica siempre
+destino en Envíos en fader y conserva Main separado. Pan de entrada con reset
+al centro, nombres y colores editables observados. No se repite barrido inicial
+a mitad al renovar heartbeat. Eco f32 con tolerancia mínima y medidores se
+limpian al desconectar. Pruebas cubren último envío, Main intacto y otro bus
+forjado. Procesado EQ/Gate/Dinámica visible sigue pendiente de integración;
+las funciones originales permanecen en legacy, no se deshabilitan allí.
+Procesado ahora integrado por catálogo core bajo demanda: EQ 4/6 bandas,
+HPF, trim digital/polaridad, grupos, Gate y Dinámica. Sim, IPC, bridge FOH y
+UI se actualizan juntos; tipo/rango/observación individual y destino se
+revalidan. No contiene rutas nuevas inventadas ni preamp físico. Unidades
+normalizadas explícitas; unidades físicas de presentación y curva DSP
+acreditada siguen pendientes. IEM no recibe ni escribe procesado. Prueba de
+integración verifica lectura sin defaults y rechazo tras cambiar canal.
+Modelo/firmware llegan de xinfo válido; capacidad de escritura bloqueada hasta
+modelo X32/M32 reconocido, revalidada para cada orden. Proyección sintética
+centralizada en core; sim solo transporta e inyecta fallos. CI de Fase 6
+`48124753129` completó UI/core/Windows correctamente y adjuntó dist y binarios
+Windows x64 sin firma con checksums; el job Android solo informa el bloqueo,
+no significa APK compilado. Los commits suplementarios aún requieren su CI.
 
 ### Cierre adicional Fase 1 — presets editables
 
@@ -196,14 +234,14 @@ el sim. Curvas físicas preservadas en core, UI no inventa unidades.
 |---|---|---|
 | Conexión manual/DEMO y CLI probe | Sí, Tokio/IPC/bridge | Descubrimiento, firmware UI y GUI real |
 | Fader/mute/solo, Main, MG y DCA | Sí, estado individual y absoluto | Dos punteros en navegador/dispositivo |
-| Envios/pan/EQ/Gate/Dinámica | Dominio extraído, sin UI funcional | Integración sesión/UI y curva EQ |
-| Nombres/colores | Core tipado | Editor UI |
+| Envios/pan/EQ/Gate/Dinámica | Envios/pan y procesado bajo demanda integrados | Unidades físicas UI y curva EQ acreditada |
+| Nombres/colores | Core/edición UI observada | Validación visual/mesa |
 | Medidores | Latest 1/2, IPC raw, WS y canvas entradas | GR/salidas/RTA visible, pico/clip |
 | FX | Parámetros flotantes conocidos 1–4 | Enums/catálogo 5–8/inserts/bypass y unidades físicas UI |
 | Monitor/Talkback | Monitor + configuración A/B | Activación/destinos y utilidades no acreditadas |
 | Show | Lectura manual | Operaciones sensibles por firmware |
 | Headamp/routing | Guardas sin escritura sensible | Mapa físico/firmware acreditado |
-| Presets | JSON versionado, ruta inyectada, TSV conservado | Importación editable y UX de sobrescritura/import-export |
+| Presets | JSON por generaciones, TSV editable/import-export nativo | Aplicación confirmada a procesado |
 | Preferencias | Tema/tamaños/reducción persistentes | Visual/DPI/accesibilidad |
 | Plataformas | Windows build/IPC, bridge x64 | Android SDK/NDK/proyecto/APK, Safari iOS, firmas |
 

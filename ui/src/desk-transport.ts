@@ -1,4 +1,4 @@
-import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite, PresetFile } from "./types/contract";
+import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite, PresetFile, DetailWrite, Target, ApplyPreset, ApplyResult, StateBatch } from "./types/contract";
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 declare global { interface Window { __TAURI__?: {core: {invoke: Invoke}} } }
 /** Local IPC or authenticated same-origin bridge; never direct UDP or TS simulation. */
@@ -27,7 +27,7 @@ export class PlatformTransport implements DeskTransport {
   private invalidate(): void {this.latest = null;this.meters.clear();this.socket?.close();this.socket = null;}
   async connect(mode: SessionMode, endpoint: string | null): Promise<void> { this.invalidate(); await this.call("connect", {mode, endpoint}); }
   async disconnect(): Promise<void> { this.invalidate(); await this.call("disconnect"); }
-  async snapshot(): Promise<CoreSnapshot | null> {if (this.latest && this.socket?.readyState === WebSocket.OPEN && performance.now() - this.lastFrame < 2000) return this.latest; if (this.latest) this.invalidate(); const fresh = await this.call<CoreSnapshot | null>("snapshot"); this.openSocket(); return fresh;}
+  async snapshot(fresh = false): Promise<CoreSnapshot | null> {if (fresh) this.invalidate();if (this.latest && this.socket?.readyState === WebSocket.OPEN && performance.now() - this.lastFrame < 2000) return this.latest; if (this.latest) this.invalidate(); const snapshot = await this.call<CoreSnapshot | null>("snapshot"); this.openSocket(); return snapshot;}
   async write(command: CoreWrite): Promise<void> { await this.call("write", {command}); }
   async writeFx(command: FxWrite): Promise<void> {await this.call("write_fx", {command});}
   async readShow(sessionId: string): Promise<void> {await this.call("read_show", {sessionId});}
@@ -35,6 +35,11 @@ export class PlatformTransport implements DeskTransport {
   readPresets(): Promise<PresetFile> {return this.call("read_presets");}
   async savePresets(file: PresetFile): Promise<void> {await this.call("save_presets",{file});}
   importPresets(text: string): Promise<PresetFile> {return this.call("import_presets",{text});}
+  async readDetails(sessionId: string,target: Target): Promise<void> {await this.call("read_details",{sessionId,target});}
+  async writeDetail(command: DetailWrite): Promise<void> {await this.call("write_detail",{command});}
+  applyPreset(request: ApplyPreset): Promise<ApplyResult> {return this.call("apply_preset",{request});}
+  events(sessionId: string,after: string): Promise<StateBatch> {return this.call("events",{sessionId,after});}
+  async setRta(sessionId:string,active:boolean):Promise<void>{await this.call("set_rta",{sessionId,active});}
   async meter(block: number): Promise<ArrayBuffer | null> {if (!window.__TAURI__) return this.meters.get(block) ?? null; try {return await this.call<ArrayBuffer>("read_meter",{block});} catch {return null;}}
   dispose(): void { this.closed = true; this.latest = null; this.socket?.close(); }
 }

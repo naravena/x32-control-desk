@@ -1,5 +1,69 @@
 //! Documented X32 blocks only; never reinterpret an unknown OSC blob as floats.
 use crate::state::Error;
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Binding {
+    pub target: crate::state::Target,
+    pub block: u16,
+    pub index: usize,
+    pub kind: String,
+    pub label: String,
+}
+pub fn bindings() -> Vec<Binding> {
+    use crate::state::Target;
+    let mut result = vec![];
+    for channel in 1..=32 {
+        for (block, kind, label) in [
+            (1, "level", "Nivel de entrada"),
+            (2, "gate", "Reducción de puerta"),
+            (3, "comp", "Reducción de compresión"),
+        ] {
+            result.push(Binding {
+                target: Target::Channel { index: channel },
+                block,
+                index: channel as usize - 1,
+                kind: kind.into(),
+                label: label.into(),
+            });
+        }
+        for bus in 1..=16 {
+            result.push(Binding {
+                target: Target::Send {
+                    index: channel,
+                    bus,
+                },
+                block: 1,
+                index: channel as usize - 1,
+                kind: "level".into(),
+                label: "Nivel de entrada, no nivel del envío".into(),
+            });
+        }
+    }
+    for index in 0..24 {
+        let target = match index {
+            0..=15 => Target::Bus {
+                index: index as u8 + 1,
+            },
+            16..=21 => Target::Matrix {
+                index: index as u8 - 15,
+            },
+            22 => Target::Main,
+            _ => Target::Mono,
+        };
+        for (block, kind, label) in [
+            (7, "level", "Nivel de salida"),
+            (5, "comp", "Reducción de compresión"),
+        ] {
+            result.push(Binding {
+                target: target.clone(),
+                block,
+                index,
+                kind: kind.into(),
+                label: label.into(),
+            });
+        }
+    }
+    result
+}
 pub fn blocks(
     osc_block: u16,
     blob: &[u8],
@@ -14,6 +78,15 @@ pub fn blocks(
             (3, 2, values[64..].iter().map(|v| (-v).max(0.0)).collect()),
         ],
         2 => vec![
+            (
+                7,
+                1,
+                values[..22]
+                    .iter()
+                    .copied()
+                    .chain([values[22].max(values[23]), values[24]])
+                    .collect(),
+            ),
             (4, 1, values[..25].to_vec()),
             (5, 2, values[25..].iter().map(|v| (-v).max(0.0)).collect()),
         ],

@@ -4,6 +4,22 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ApplyPreset {
+    pub session_id: String,
+    pub target: crate::state::Target,
+    pub confirmed: bool,
+    pub values: BTreeMap<String, Setting>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyResult {
+    pub total: usize,
+    pub sent: usize,
+    pub outcome: crate::safety::ApplyOutcome,
+    pub message: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PresetFile {
     pub version: u16,
     pub presets: BTreeMap<String, BTreeMap<String, Setting>>,

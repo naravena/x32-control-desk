@@ -29,8 +29,13 @@ pub fn permits(role: Role, target: &Target, parameter: Parameter) -> bool {
     match role {
         Role::Foh => true,
         Role::Iem(bus) => {
-            matches!(target,Target::Bus{index} if *index==bus)
-                && matches!(parameter, Parameter::Fader | Parameter::Mute)
+            (match target {
+                Target::Bus { index } => *index == bus,
+                Target::Send {
+                    bus: destination, ..
+                } => *destination == bus,
+                _ => false,
+            }) && matches!(parameter, Parameter::Fader | Parameter::Mute)
         }
     }
 }
@@ -42,6 +47,11 @@ pub fn project(mut snapshot: Snapshot, role: Role) -> Snapshot {
         snapshot.fx.clear();
         snapshot.scenes.clear();
         snapshot.highlighted_scene = None;
+        snapshot.details = None;
+        snapshot.rta_sources.clear();
+        snapshot
+            .meter_bindings
+            .retain(|binding| permits(role, &binding.target, Parameter::Fader));
     }
     snapshot
 }
@@ -111,9 +121,14 @@ pub fn router_with_session(config: Config, session: Option<Session>) -> Router {
         .route("/api/connect", post(connect))
         .route("/api/disconnect", post(disconnect))
         .route("/api/snapshot", post(snapshot))
+        .route("/api/events", post(events))
+        .route("/api/set_rta", post(set_rta))
         .route("/api/write", post(write))
         .route("/api/write_fx", post(write_fx))
         .route("/api/read_show", post(read_show))
+        .route("/api/read_details", post(read_details))
+        .route("/api/write_detail", post(write_detail))
+        .route("/api/apply_preset", post(apply_preset))
         .route("/api/ws", get(websocket))
         .fallback_service(tower_http::services::ServeDir::new(dist))
         .layer(DefaultBodyLimit::max(16 * 1024))
@@ -381,6 +396,54 @@ async fn websocket(
         .max_message_size(16 * 1024)
         .on_upgrade(move |socket| stream(socket, shared, headers)))
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DetailRequest {
+    session_id: String,
+    target: Target,
+}
+async fn read_details(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(input): Json<DetailRequest>,
+) -> ApiResult {
+    foh(authenticate(&shared, &headers).await?)?;
+    let session = shared
+        .host
+        .lock()
+        .await
+        .session
+        .clone()
+        .ok_or(StatusCode::CONFLICT)?;
+    session
+        .read_details(input.session_id, input.target)
+        .await
+        .map_err(|_| StatusCode::CONFLICT)?;
+    Ok(Json(serde_json::Value::Null))
+}
+#[derive(Deserialize)]
+struct DetailBody {
+    command: x32_core::details::DetailWrite,
+}
+async fn write_detail(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(input): Json<DetailBody>,
+) -> ApiResult {
+    foh(authenticate(&shared, &headers).await?)?;
+    let session = shared
+        .host
+        .lock()
+        .await
+        .session
+        .clone()
+        .ok_or(StatusCode::CONFLICT)?;
+    session
+        .write_detail(input.command)
+        .await
+        .map_err(|_| StatusCode::CONFLICT)?;
+    Ok(Json(serde_json::Value::Null))
+}
 async fn stream(mut socket: WebSocket, shared: Shared, headers: HeaderMap) {
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     loop {
@@ -389,6 +452,85 @@ async fn stream(mut socket: WebSocket, shared: Shared, headers: HeaderMap) {
             message=socket.recv()=>{match message{Some(Ok(Message::Ping(bytes)))=>{if socket.send(Message::Pong(bytes)).await.is_err(){break;}},Some(Ok(Message::Pong(_)))=>{},_=>break}}
         }
     }
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RtaRequest {
+    session_id: String,
+    active: bool,
+}
+async fn set_rta(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(input): Json<RtaRequest>,
+) -> ApiResult {
+    foh(authenticate(&shared, &headers).await?)?;
+    let session = shared
+        .host
+        .lock()
+        .await
+        .session
+        .clone()
+        .ok_or(StatusCode::CONFLICT)?;
+    session
+        .set_rta(&input.session_id, input.active)
+        .map_err(|_| StatusCode::CONFLICT)?;
+    Ok(Json(serde_json::Value::Null))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EventRequest {
+    session_id: String,
+    after: String,
+}
+async fn events(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(input): Json<EventRequest>,
+) -> ApiResult {
+    let role = authenticate(&shared, &headers).await?;
+    let session = shared
+        .host
+        .lock()
+        .await
+        .session
+        .clone()
+        .ok_or(StatusCode::CONFLICT)?;
+    let mut result = session
+        .state_since(&input.session_id, &input.after)
+        .map_err(|_| StatusCode::CONFLICT)?;
+    result.snapshot = project(result.snapshot, role);
+    if let Role::Iem(_) = role {
+        result.batch.events.retain(|event|matches!(&event.change,x32_core::events::Change::Control{control} if permits(role,&control.target,control.parameter)));
+    }
+    Ok(Json(
+        serde_json::to_value(result).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+    ))
+}
+#[derive(Deserialize)]
+struct PresetBody {
+    request: x32_core::presets::ApplyPreset,
+}
+async fn apply_preset(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(input): Json<PresetBody>,
+) -> ApiResult {
+    foh(authenticate(&shared, &headers).await?)?;
+    let session = shared
+        .host
+        .lock()
+        .await
+        .session
+        .clone()
+        .ok_or(StatusCode::CONFLICT)?;
+    let result = session
+        .apply_preset(input.request)
+        .await
+        .map_err(|_| StatusCode::CONFLICT)?;
+    Ok(Json(
+        serde_json::to_value(result).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+    ))
 }
 #[derive(Serialize)]
 pub struct WebCapabilities {
@@ -401,6 +543,16 @@ mod tests {
     use tower::ServiceExt;
     #[test]
     fn forged_iem_targets_and_snapshot_leaks_rejected() {
+        assert!(permits(
+            Role::Iem(1),
+            &Target::Send { index: 32, bus: 1 },
+            Parameter::Fader
+        ));
+        assert!(!permits(
+            Role::Iem(1),
+            &Target::Send { index: 1, bus: 2 },
+            Parameter::Fader
+        ));
         assert!(!permits(Role::Iem(1), &Target::Main, Parameter::Fader));
         assert!(!permits(
             Role::Iem(1),
@@ -493,12 +645,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024).await?;
         let state: Snapshot = serde_json::from_slice(&bytes)?;
-        assert!(
-            state
-                .controls
-                .iter()
-                .all(|c| matches!(c.target, Target::Bus { index: 1 }))
-        );
+        assert!(state.controls.iter().all(|c| matches!(
+            c.target,
+            Target::Bus { index: 1 } | Target::Send { bus: 1, .. }
+        )));
         assert!(state.fx.is_empty());
         assert!(state.scenes.is_empty());
         let response=app.clone().oneshot(request("/api/write",serde_json::json!({"command":{"sessionId":state.session_id,"target":{"kind":"main"},"parameter":"fader","value":0}}),&cookie)).await?;
