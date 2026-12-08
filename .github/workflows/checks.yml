@@ -80,8 +80,56 @@ jobs:
             legacy/target/release/x32-control-desk.exe
             checksums.sha256
           if-no-files-found: error
-  android-environment:
+  android:
+    needs: [ui, core]
     runs-on: ubuntu-latest
     steps:
-      - name: Dependencia Android explícita
-        run: echo 'APK bloqueado hasta generar y validar src-tauri/gen/android con SDK/NDK reales. No se publica ni se fabrica un APK.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui-dist-${{ github.sha }}
+          path: ui/dist
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('.bun-version') }}-${{ hashFiles('ui/bun.lock') }}
+      - run: bun install --frozen-lockfile
+        working-directory: ui
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: SDK y NDK fijados
+        run: |
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper/dists
+          key: ${{ runner.os }}-${{ runner.arch }}-gradle-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock', 'ui/bun.lock') }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android-aarch64-ndk29
+      - name: APK de prueba arm64 con firma debug, sin publicar
+        run: |
+          start=$SECONDS
+          bun ui/node_modules/@tauri-apps/cli/tauri.js android build --ci --debug --apk --target aarch64 --config "$GITHUB_WORKSPACE/.github/tauri-ci.json"
+          echo "Android arm64 debug: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec sha256sum {} + > android-checksums.sha256
+          test -s android-checksums.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-firma-debug-${{ github.sha }}
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+            android-checksums.sha256
+          if-no-files-found: error

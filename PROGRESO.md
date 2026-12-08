@@ -8,14 +8,14 @@ Estado actual: Fase 0 completa; entregas 1–6 con avances compilables pero **si
 |---|---|
 | 0 — Base, referencia y Bun | Completada en c2ab07e |
 | 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
-| 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
-| 3 — Tauri Windows | IPC y build Windows/binario implementados; descubrimiento y GUI real pendientes |
+| 2 — Interfaz adjunta | Mezclador/envíos/procesado físico/RTA/gestos; QA Edge emulada correcta; curva DSP exacta y aceptación física pendientes |
+| 3 — Tauri Windows | IPC/binario/descubrimiento implementados; GUI nativa instalada y hardware pendientes |
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
 | 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
 | 4D — Show Control | Lectura manual implementada; operaciones por firmware no acreditadas bloqueadas |
-| 5 — Bridge/web/iOS | Bridge autenticado, proyección IEM y binario; Safari/QR/multirrol y PWA completa pendientes |
-| 6 — Android/CI | CI/Windows preparado; Android bloqueado por SDK/NDK/proyecto generado, aceptación física pendiente |
+| 5 — Bridge/web/iOS | Bridge autenticado, IEM, multicliente y QR; Safari/TLS/PWA completa y medidores IEM pendientes |
+| 6 — Android/CI | Windows/Android arm64 debug compilan; CI APK añadido; firma producción y aceptación física pendientes |
 
 HEAD base de esta continuación: `c2ab07e`. Cierres: F1 `e542c52`, F2 `0369f77`, F3 `e77d0a2`, 4A `e483d08`, 4B `78495b7`, 4C `9d27e4d`, 4D `d4318b7`, F5 `1b3254a`; F6 `1bb266d` y presets adicionales F1 `6200360`, con push verificado. El cierre adicional F2 es el commit que contiene su entrada (consultar git log). Rama: `agents/lee-agents-md-y-el-apartado-migracio-n`.
 ### Autorización de continuidad (usuario, 2026-12-08)
@@ -47,6 +47,26 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
+
+### Cierre adicional Fase 6 — APK real de prueba
+
+QR F5 `0c4ddf1` con push y CI UI/core/Windows correctos (`48189105202`).
+Resuelto el bloqueo de SDK con herramientas oficiales, checksum CLI
+90ae805d20434428bffcb699c290860f19bb5f66a67e6b330067e3de801fb04a.
+Proyecto generado con Tauri 2.13.0; SDK 37.0/build-tools 37.0.0/NDK
+29.0.14206865/JDK17, target arm64. Launcher Gradle Bun sin rutas personales;
+wrapper Gradle 9.9.2 con checksum oficial. APK debug compilado: 149315071 bytes,
+SHA256 f154a352afd4a96f97491f5586d7b4ace8cc625fc1f66481daa3dad3a4c6cd08.
+apksigner verifica esquema v2 y aapt acredita min24/target37/arm64. No se
+instaló ni conectó hardware. Permiso LAN declarado/solicitado en Android17;
+INTERNET, sin permisos de almacenamiento/cámara/location ni AndroidTV.
+Fuente: https://developer.android.com/privacy-and-security/local-network-permission
+PNG requerido por Android convertido del ICO existente, sin rediseñar UI.
+CI APK debug/arm64 reutiliza dist del mismo SHA, cachés Cargo/Gradle y checksums;
+ejecución del nuevo job pendiente tras push. Firma de producción, Android sin
+PC y permiso denegado/revocado requieren dispositivo. No se modifican claves,
+legacy, BAT ni datos. Gradle/Tauri generan advertencias de API deprecada para
+Gradle10; se conserva la combinación generada, sin ocultarlas.
 
 ### Cierre adicional Fase 5 — QR sin credenciales
 

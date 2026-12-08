@@ -55,9 +55,12 @@ La lista histórica siguiente corresponde a egui, que se conserva intacto en
 legacy y mediante el BAT. No significa que las fases v2 estén aceptadas.
 V2 dispone de mezcla básica observada, FX flotantes conocidos 1–4, Monitor y
 configuración Talkback, Show de solo lectura y bridge con permisos por bus.
-Pendientes: EQ/Gate/Dinámica/envíos en la UI v2, routing físico/preamp resuelto,
-catálogo FX ampliado, operaciones Show y utilidades no acreditadas.
+EQ/Gate/Dinámica, envíos y RTA están integrados con unidades core y estado
+observado; presets editables y aplicación confirmada. Pendientes: respuesta
+EQ DSP exacta, routing físico/preamp resuelto, catálogo FX ampliado,
+operaciones Show y utilidades no acreditadas.
 No se prueba phantom, recall, oscilador ni routing sobre hardware.
-Windows x64 compila; Android bloqueado por SDK/NDK/proyecto generado; iOS requiere
-bridge y prueba Safari real. Legacy conserva las funciones que aún faltan en v2.
+Windows x64 y APK Android arm64 debug compilan; Android carece aún de prueba
+en dispositivo y firma de producción. iOS requiere bridge y prueba Safari real.
+Legacy conserva las funciones que aún faltan en v2.
 Detalles y comandos vigentes en [LEEME.md](LEEME.md) y [PROGRESO.md](PROGRESO.md).

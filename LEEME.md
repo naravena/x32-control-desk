@@ -8,10 +8,10 @@ paridad total ni validación física.
 
 | Plataforma | Disponible | Pendiente |
 |---|---|---|
-| Windows x64 | Tauri v2, Real manual/DEMO Rust, mezcla básica/FX conocidos/Monitor/Show lectura | instalación/firma, hardware, accesibilidad y paridad avanzada |
-| Web/bridge Windows x64 | Axum autenticado, dist, WS/binario, IEM por bus limitado | envíos IEM, QR, multirrol simultáneo, TLS desplegado |
+| Windows x64 | Tauri v2, Real manual/descubrimiento/DEMO Rust, mezcla/envíos/procesado/RTA/presets/FX conocidos/Monitor/Show lectura | instalación/firma, hardware, lector de pantalla y paridad avanzada |
+| Web/bridge Windows x64 | Axum autenticado, dist, WS/binario, envíos IEM por bus, FOH/IEM simultáneos y QR de acceso | TLS desplegado, medidores proyectados IEM y pruebas físicas |
 | iOS/Safari | Misma web vía bridge accesible | dispositivo real, contexto seguro/PWA completa, suspensión |
-| Android | Entrada móvil y guardas de suspensión | SDK/NDK, proyecto generado, APK/firma y prueba sin PC |
+| Android arm64 | Proyecto generado, APK debug compilado/firmado para pruebas, permiso LAN Android 17 y guardas de suspensión | dispositivo sin PC, denegación/revocación de permiso, firma de producción |
 
 Desde `ui`, con Bun 1.4.5 en PATH:
 
@@ -34,15 +34,23 @@ Bridge está apagado sin `--serve`, loopback 127.0.0.1:8080 por defecto.
 Introduce el código temporal mostrado al operador en Configuración; no se
 guarda token en URL ni localStorage. Código de uso único, 5 minutos; cookie
 de una hora. LAN exige `--listen IP:PUERTO --allow-lan --origin ORIGEN`.
-`--iem-bus N --mixer IP:PUERTO` limita al músico a su bus; envíos no integrados
-todavía. HTTPS/WSS necesita certificado confiable/proxy con Host preservado;
+`--iem-bus N --mixer IP:PUERTO` limita al músico a su bus y envíos. Añade
+`--pair-iem N` por cada invitación adicional (máximo 16) para FOH/IEM simultáneos.
+El QR de Setup solo abre el origen; introduce aparte el código temporal.
+HTTPS/WSS necesita certificado confiable/proxy con Host preservado;
 HTTP LAN no es PWA completa. No se saltan certificados.
 
-Android: `bun run android:init -- --ci` requiere SDK/NDK y variables ANDROID_HOME
-y NDK_HOME. El intento local del CLI falla explícitamente «Android SDK not found»;
-no se versiona un proyecto fabricado ni se anuncia un APK compilado. Una vez
-generado, revisar permisos mínimos del SDK y compilar con `bun run android:build`.
-Sin claves de firma no se publica; CI solo adjunta artefactos de prueba/checksums.
+Android: el proyecto se generó con el CLI fijado. Usa JDK 17, SDK 37.0,
+build-tools 37.0.0, NDK 29.0.14206865; variables ANDROID_HOME y NDK_HOME
+de tu instalación, Bun en PATH y `rustup target add aarch64-linux-android`.
+Desde ui: `bun run android:build -- --ci --debug --apk --target aarch64`.
+APK en `src-tauri/gen/android/app/build/outputs/apk/universal/debug/` incluye
+solo arm64; «universal» es el nombre del flavor, no promete otras ABI.
+Firma debug de pruebas, no producción. Android 17 solicita permiso LAN;
+denegarlo no habilita escrituras ni sustituye la opción DEMO. No hay prueba
+física ni garantía de segundo plano. No regeneres con android:init salvo que
+vayas a reconciliar los ajustes de permisos y launcher Bun portables.
+CI adjunta artefactos de prueba/checksums, no tags ni releases.
 
 Aplicación de escritorio independiente, escrita en Rust, para manejar una mesa Behringer X32 mediante OSC/UDP. No es un producto oficial de Behringer.
 
