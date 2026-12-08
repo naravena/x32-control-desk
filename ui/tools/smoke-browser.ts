@@ -56,6 +56,12 @@ try {
   await Bun.sleep(200);
   const stable = await evaluate<boolean>("document.activeElement?.classList.contains('desk-fader')&&document.querySelector('.desk-bank').scrollLeft>=129");if (!stable) throw new Error("Foco o scroll reconstruidos por estado");
   await evaluate("document.querySelector('#themeButton').click()");const light = await send<{data:string}>("Page.captureScreenshot",{format:"png",captureBeyondViewport:false},session);await Bun.write(join(scratch,"light.png"),Buffer.from(light.data,"base64"));
+  await evaluate("[...document.querySelectorAll('button')].find(button=>button.textContent==='RTA').click()");
+  await until(async()=>await evaluate<boolean>("document.querySelector('.rta-dialog')?.dataset.sequence !== undefined && document.querySelector('.rta-dialog td')?.textContent?.includes('dB')") ? true : undefined);
+  await evaluate("(()=>{const source=document.querySelector('.rta-dialog select');source.value='50';source.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  await until(async()=>await evaluate<boolean>("(async()=>{const state=await(await fetch('/api/snapshot',{method:'POST',headers:{'Content-Type':'application/json','X-X32-Contract-Version':'1'},body:'{}'})).json();return state.mode==='demo'&&state.controls.some(control=>control.target.kind==='analyzer'&&control.parameter==='source'&&control.observed===50)})()") ? true : undefined);
+  await evaluate("[...document.querySelectorAll('.rta-dialog button')].find(button=>button.textContent==='Cerrar').click()");
+  await until(async()=>await evaluate<boolean>("document.querySelector('.rta-dialog')===null") ? true : undefined);
   console.log(JSON.stringify({result:"DEMO autenticada, dos punteros independientes, último valor, foco/scroll y geometría Main comprobados",emulation:results,screenshots:scratch}));
 } finally {
   console.log(JSON.stringify({diagnostics}));

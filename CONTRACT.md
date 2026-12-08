@@ -260,3 +260,11 @@ longitud inválida, reservado distinto de cero, valores no finitos y token viejo
 No hay bloques habilitados ni floor de silencio definido: ambos pendientes de
 documentación/capturas en Fase 1. No se envían paquetes parcialmente conocidos.
 Este esquema no constituye hardware verificado.
+# Ciclo de vida de RTA en UI
+
+La vista RTA se abre explícitamente, renueva `set_rta` cada segundo mientras
+está visible y solicita solo el bloque semántico 6. Cierre, suspensión o cambio
+de sesión detienen la lectura; tras suspensión exige reanudar explícitamente.
+Sin nueva secuencia en 2,5 s borra la imagen y los valores accesibles. Las 100
+bandas se identifican por índice, sin inventar frecuencias centrales. Cambiar
+fuente es una orden absoluta explícita basada en `rtaSources`/estado observado.

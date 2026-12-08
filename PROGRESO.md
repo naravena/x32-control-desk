@@ -48,6 +48,16 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 2 — RTA visible
+
+Entrega anterior F2 `bf4d323`, push verificado. RTA canvas + tabla accesible de
+100 bandas; fuente tipada del core, sin fórmulas de mezcla ni frecuencias
+inventadas. Lease renovada solo con diálogo visible; cierre/suspensión/sesión
+distinta detienen y borran datos. Reanudar es explícito, sin replay de órdenes.
+Datos sin nueva secuencia durante 2,5 s pasan a desconocidos. QA en DEMO por
+bridge comprueba recepción, cambio de fuente y cierre; no valida hardware.
+Siguiente acción: unidades/curva EQ acreditada y cierre de paridad restante.
+
 ### Cierre adicional Fase 2 — envíos y tiras
 
 Último cierre: eventos discretos ordenados con log 256, cursor decimal u64,

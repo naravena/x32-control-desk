@@ -1,6 +1,7 @@
 import {PlatformTransport} from "./desk-transport";
 import {Store} from "./store";
 import {decodeMeter} from "./meters";
+import {openRta} from "./rta";
 import {loadPreferences,applyPreferences} from "./preferences";
 const preferences = loadPreferences(); applyPreferences(preferences);
 import {key, strip} from "./components";
@@ -34,6 +35,7 @@ function render(): void {
   if (heading) heading.textContent = view;
   if (view === "Mezclador") {
     const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
+    const rta = button("RTA",()=>openRta(transport,()=>store.current,failed));rta.disabled = !store.current?.connected || !store.current.rtaSources?.length;toolbar.append(rta);
     for (const [kind,label] of [["channel","Entradas"],["aux","Aux"],["fxReturn","Retornos FX"],["bus","Buses"],["dca","DCA"],["matrix","Matrices"],["muteGroup","Mute groups"],["send","Envíos en fader"]]) toolbar.append(button(label ?? "", () => {layer = kind ?? "channel"; render();}));
     if (layer === "send") {const label = document.createElement("label");label.textContent = "ENVIANDO A BUS ";const select = document.createElement("select");const buses = new Set((store.current?.controls ?? []).flatMap(c=>c.target.kind === "send" ? [c.target.bus] : []));if (!buses.has(sendBus)) sendBus = buses.values().next().value ?? 1;for (const bus of buses) {const option = document.createElement("option");option.value = String(bus);option.textContent = String(bus);option.selected = bus === sendBus;select.append(option);}select.addEventListener("change",()=>{sendBus = Number(select.value);render();});label.append(select);toolbar.append(label);}
     const consoleArea = document.createElement("div"); consoleArea.className = "desk-console";
