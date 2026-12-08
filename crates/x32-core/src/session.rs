@@ -257,6 +257,7 @@ impl Session {
                 target: request.target.clone(),
                 key,
                 value,
+                physical: false,
             })
             .collect();
         // Validate the entire selection before the first send; revalidate each field in the actor.

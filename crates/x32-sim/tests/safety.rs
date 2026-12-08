@@ -153,6 +153,7 @@ async fn selected_processing_reads_without_defaults_and_rejects_old_target()
         target: Target::Channel { index: 1 },
         key: "gate.thr".into(),
         value: Setting::Number(0.7),
+        physical: false,
     };
     let values = std::collections::BTreeMap::from([("gate.thr".to_owned(), Setting::Number(0.7))]);
     let request = x32_core::presets::ApplyPreset {

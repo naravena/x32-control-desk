@@ -21,6 +21,51 @@ pub struct Property {
     pub maximum: f32,
     pub unit: String,
     pub observed: Option<Setting>,
+    pub physical: Option<PhysicalValue>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhysicalValue {
+    pub value: Option<f32>,
+    pub minimum: f32,
+    pub maximum: f32,
+    pub unit: String,
+}
+// Documented parameter scales, not an assertion about the console DSP transfer function.
+fn scale(key: &str) -> Option<(f32, f32, bool, &'static str)> {
+    match key {
+        "preamp.trim" => Some((-18.0, 18.0, false, "dB")),
+        "preamp.hpf" => Some((20.0, 400.0, true, "Hz")),
+        "gate.thr" => Some((-80.0, 0.0, false, "dB")),
+        "gate.range" => Some((3.0, 60.0, false, "dB")),
+        "dyn.thr" => Some((-60.0, 0.0, false, "dB")),
+        "dyn.knee" => Some((0.0, 5.0, false, "dB")),
+        "dyn.mgain" => Some((0.0, 24.0, false, "dB")),
+        "gate.attack" | "dyn.attack" => Some((0.0, 120.0, false, "ms")),
+        "gate.hold" | "dyn.hold" => Some((0.02, 2000.0, true, "ms")),
+        "gate.release" | "dyn.release" => Some((5.0, 4000.0, true, "ms")),
+        "dyn.mix" => Some((0.0, 100.0, false, "%")),
+        key if key.starts_with("eq.") && key.ends_with(".f") => Some((20.0, 20000.0, true, "Hz")),
+        key if key.starts_with("eq.") && key.ends_with(".g") => Some((-15.0, 15.0, false, "dB")),
+        key if key.starts_with("eq.") && key.ends_with(".q") => Some((10.0, 0.3, true, "Q")),
+        _ => None,
+    }
+}
+fn physical(key: &str, observed: &Option<Setting>) -> Option<PhysicalValue> {
+    let (a, b, log, unit) = scale(key)?;
+    let value = match observed {
+        Some(Setting::Number(raw)) => Some(if log {
+            a * (b / a).powf(*raw)
+        } else {
+            a + (b - a) * raw
+        }),
+        _ => None,
+    };
+    Some(PhysicalValue {
+        value,
+        minimum: a.min(b),
+        maximum: a.max(b),
+        unit: unit.into(),
+    })
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetailView {
@@ -34,6 +79,8 @@ pub struct DetailWrite {
     pub target: Target,
     pub key: String,
     pub value: Setting,
+    #[serde(default)]
+    pub physical: bool,
 }
 pub struct Details {
     pub view: DetailView,
@@ -96,6 +143,7 @@ impl Details {
                 .iter()
                 .find(|value| value.key == property.key)
                 .and_then(|value| value.observed.clone());
+            property.physical = physical(&property.key, &property.observed);
         }
         Ok(detail)
     }
@@ -134,6 +182,10 @@ impl Details {
                 .strip_prefix(&format!("{base}/"))
                 .ok_or(Error::Packet)?
                 .replace('/', ".");
+            // Legacy's per-band bypass has no entry in Maillot's channel/bus schema.
+            if key.starts_with("eq.") && key.ends_with(".on") && key != "eq.on" {
+                continue;
+            }
             let boolean = path.ends_with("/on")
                 || path.ends_with("/hpon")
                 || path.ends_with("/invert")
@@ -166,6 +218,7 @@ impl Details {
                 _ => continue,
             };
             properties.push(Property {
+                physical: physical(&key, &None),
                 label: label(&key),
                 key,
                 kind,
@@ -204,6 +257,7 @@ impl Details {
             _ => return false,
         };
         property.observed = Some(value);
+        property.physical = physical(&property.key, &property.observed);
         true
     }
     pub fn prepare(&self, write: &DetailWrite) -> Result<Message, Error> {
@@ -220,7 +274,25 @@ impl Details {
         if property.observed.is_none() {
             return Err(Error::Unknown);
         }
-        let value = match (property.kind, &write.value) {
+        let converted;
+        let input = if write.physical {
+            let (a, b, log, _) = scale(&write.key).ok_or(Error::Permission)?;
+            let Setting::Number(value) = write.value else {
+                return Err(Error::Range);
+            };
+            if !value.is_finite() || value < a.min(b) || value > a.max(b) {
+                return Err(Error::Range);
+            }
+            converted = Setting::Number(if log {
+                (value / a).ln() / (b / a).ln()
+            } else {
+                (value - a) / (b - a)
+            });
+            &converted
+        } else {
+            &write.value
+        };
+        let value = match (property.kind, input) {
             (Kind::Boolean, Setting::Bool(v)) => Value::Int(i32::from(*v)),
             (Kind::Number | Kind::Integer, Setting::Number(v))
                 if v.is_finite() && *v >= property.minimum && *v <= property.maximum =>
@@ -243,6 +315,61 @@ impl Details {
 mod tests {
     use super::*;
     #[test]
+    fn physical_units_are_validated_in_core_and_unverified_band_bypass_is_absent() {
+        let mut detail = Details::new(Target::Channel { index: 1 }).expect("fixture");
+        assert!(
+            !detail
+                .queries()
+                .iter()
+                .any(|path| path.contains("/eq/1/on"))
+        );
+        assert!(detail.observe(&Message {
+            address: "/ch/01/eq/1/q".into(),
+            values: vec![Value::Float(0.0)]
+        }));
+        let command = DetailWrite {
+            session_id: "1".into(),
+            target: Target::Channel { index: 1 },
+            key: "eq.1.q".into(),
+            value: Setting::Number(0.3),
+            physical: true,
+        };
+        let prepared = detail.prepare(&command).expect("Q endpoint");
+        assert!(
+            matches!(prepared.values.as_slice(),[Value::Float(value)] if (*value-1.0).abs()<0.00001)
+        );
+        assert!(
+            detail
+                .prepare(&DetailWrite {
+                    value: Setting::Number(f32::NAN),
+                    ..command.clone()
+                })
+                .is_err()
+        );
+        assert!(
+            detail
+                .prepare(&DetailWrite {
+                    value: Setting::Number(10.1),
+                    ..command
+                })
+                .is_err()
+        );
+        assert!(detail.observe(&Message {
+            address: "/ch/01/preamp/trim".into(),
+            values: vec![Value::Float(0.5)]
+        }));
+        let trim = detail
+            .view
+            .properties
+            .iter()
+            .find(|p| p.key == "preamp.trim")
+            .expect("trim");
+        assert_eq!(
+            trim.physical.as_ref().and_then(|value| value.value),
+            Some(0.0)
+        );
+    }
+    #[test]
     fn unknown_and_changed_destinations_block_processing() {
         let mut detail = Details::new(Target::Channel { index: 1 }).expect("fixture");
         let command = DetailWrite {
@@ -250,6 +377,7 @@ mod tests {
             target: Target::Channel { index: 1 },
             key: "gate.thr".into(),
             value: Setting::Number(0.4),
+            physical: false,
         };
         assert!(detail.prepare(&command).is_err());
         assert!(detail.observe(&Message {

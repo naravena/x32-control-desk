@@ -48,6 +48,15 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 2 — escalas físicas
+
+RTA anterior `7067fc6`, push verificado. Procesado muestra/edita unidades
+físicas mediante core; presets conservan valores normalizados. Revisión Maillot
+detectó bypass individual de banda heredado sin respaldo: se excluye en v2,
+con duda registrada en PROTOCOLO.md; no se modifica legacy. Curva DSP exacta
+no acreditada por escalas ni por la curva estimada histórica: pendiente de
+fuente/medición, no se presenta una curva inventada como respuesta real.
+
 ### Cierre adicional Fase 2 — RTA visible
 
 Entrega anterior F2 `bf4d323`, push verificado. RTA canvas + tabla accesible de

@@ -268,3 +268,11 @@ de sesión detienen la lectura; tras suspensión exige reanudar explícitamente.
 Sin nueva secuencia en 2,5 s borra la imagen y los valores accesibles. Las 100
 bandas se identifican por índice, sin inventar frecuencias centrales. Cambiar
 fuente es una orden absoluta explícita basada en `rtaSources`/estado observado.
+# Presentación física del procesado
+
+Cada propiedad mantiene su `observed` normalizado, compatible con presets.
+`physical` opcional contiene `value` (null sin observación), `minimum`, `maximum`
+y `unit` (dB/Hz/ms/Q/%). `write_detail.command.physical=true` interpreta `value`
+en esa unidad y core valida/convierta antes de codificar OSC. Por defecto es
+false para clientes/presets anteriores. TypeScript no implementa conversiones.
+No se anuncia una curva DSP exacta a partir de escalas de parámetros.

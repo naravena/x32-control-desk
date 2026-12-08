@@ -72,8 +72,8 @@ export interface CoreSnapshot {sessionId: string; revision: number; discreteCurs
 export interface MeterBinding {target:Target;block:number;index:number;kind:"level"|"gate"|"comp";label:string}
 export type DiscreteChange = {kind:"control";control:Control}|{kind:"details";view:DetailView}|{kind:"fx";slots:FxSlot[]};
 export interface StateBatch {snapshot:CoreSnapshot;sessionId:string;cursor:string;resync:boolean;events:{sequence:string;change:DiscreteChange}[]}
-export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean";minimum:number;maximum:number;unit:string;observed:Setting|null}[]}
-export interface DetailWrite {sessionId:string;target:Target;key:string;value:Setting}
+export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean";minimum:number;maximum:number;unit:string;observed:Setting|null;physical?:{value:number|null;minimum:number;maximum:number;unit:string}|null}[]}
+export interface DetailWrite {sessionId:string;target:Target;key:string;value:Setting;physical?:boolean}
 export interface ApplyPreset {sessionId:string;target:Target;confirmed:boolean;values:Record<string,Setting>}
 export interface ApplyResult {total:number;sent:number;outcome:ApplyOutcome;message:string}
 export interface SceneInfo {index: number; name: string; notes: string}
