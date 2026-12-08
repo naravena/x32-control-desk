@@ -1,4 +1,4 @@
-import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode } from "./types/contract";
+import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite } from "./types/contract";
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 declare global { interface Window { __TAURI__?: {core: {invoke: Invoke}} } }
 /** Local IPC or authenticated same-origin bridge; never direct UDP or TS simulation. */
@@ -15,5 +15,6 @@ export class PlatformTransport implements DeskTransport {
   async disconnect(): Promise<void> { await this.call("disconnect"); }
   snapshot(): Promise<CoreSnapshot | null> { return this.call("snapshot"); }
   async write(command: CoreWrite): Promise<void> { await this.call("write", {command}); }
+  async writeFx(command: FxWrite): Promise<void> {await this.call("write_fx", {command});}
   dispose(): void { this.closed = true; }
 }

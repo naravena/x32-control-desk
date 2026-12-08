@@ -8,12 +8,14 @@ const content = document.querySelector<HTMLElement>("#viewContent");
 const heading = document.querySelector<HTMLElement>("#viewHeading");
 const status = document.querySelector<HTMLElement>("#topStatus");
 const views = new Map<string, StripView>(); let mode: SessionMode | null = null; let view = "Mezclador"; let layer = "channel"; let stopped = false;
+const fxInputs = new Map<string, HTMLInputElement>(); let fxSignature = "";
 const failed = (error: unknown): void => {const toast = document.querySelector<HTMLElement>("#toast"); if (toast) {toast.textContent = error instanceof Error ? error.message : "Solicitud rechazada"; toast.classList.add("show"); setTimeout(() => toast.classList.remove("show"), 5000);}};
 async function write(command: Omit<CoreWrite, "sessionId">): Promise<void> {const session = store.current; if (!session?.connected) throw new Error("Sin estado observado"); await transport.write({...command, sessionId: session.sessionId});}
 function button(text: string, action: () => void): HTMLButtonElement {const result = document.createElement("button"); result.className = "button"; result.textContent = text; result.addEventListener("click", action); return result;}
 function render(): void {
   if (!content) return;
   for (const item of views.values()) item.cancel(); views.clear(); content.replaceChildren();
+  fxInputs.clear(); fxSignature = JSON.stringify(store.current?.fx?.map(slot => slot.algorithm));
   if (heading) heading.textContent = view;
   if (view === "Mezclador") {
     const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
@@ -26,6 +28,19 @@ function render(): void {
     consoleArea.append(bank, main); content.append(toolbar, consoleArea); update(); return;
   }
   const panel = document.createElement("section"); panel.className = "phase-notice"; content.append(panel);
+  if (view === "Rack FX") {
+    for (const slot of store.current?.fx ?? []) {
+      const title = document.createElement("h2"); title.textContent = `FX ${slot.slot} · ${slot.name}${slot.supported ? "" : " · capacidad no acreditada"}`; panel.append(title);
+      for (const parameter of slot.parameters) {
+        const label = document.createElement("label"); label.textContent = `${parameter.label} · normalizado 0–1 `;
+        const input = document.createElement("input"); input.type = "number"; input.min = "0"; input.max = "1"; input.step = "0.001"; input.value = String(parameter.raw ?? ""); input.disabled = !store.current?.connected || parameter.raw === null;
+        input.addEventListener("change", () => {const session = store.current; const current = session?.fx?.find(item => item.slot === slot.slot); if (!session?.connected || current?.algorithm === null || current?.algorithm !== slot.algorithm || !input.validity.valid) return; void transport.writeFx({sessionId:session.sessionId,slot:slot.slot,algorithm:current.algorithm,index:parameter.index,raw:Number(input.value)}).catch(failed);});
+        fxInputs.set(`${slot.slot}:${parameter.index}`,input); label.append(input); panel.append(label,document.createElement("br"));
+      }
+    }
+    if (!store.current) panel.textContent = "Sin sesión. El catálogo y estado FX proceden de core, no de una demo JavaScript.";
+    return;
+  }
   if (view === "Configuración") {
     const label = document.createElement("label"); label.textContent = "IP y puerto de la mesa "; const endpoint = document.createElement("input"); endpoint.placeholder = "192.168.1.113:10023"; label.append(endpoint); panel.append(label);
     const connect = (next: SessionMode): void => {void transport.connect(next, next === "real" ? endpoint.value : null).then(() => {mode = next; store.clear(); return refresh();}).then(render).catch(failed);};
@@ -40,6 +55,10 @@ function update(): void {
   const session = store.current; const text = session?.connected ? mode === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";
   for (const id of ["#topStatus","#sideStatus","#footerStatus"]) {const label = document.querySelector(id); if (label) label.textContent = text;}
   for (const [id,tile] of views) tile.update(session?.controls.filter(c => key(c.target) === id) ?? [], session?.connected ?? false);
+  if (view === "Rack FX") {
+    if (JSON.stringify(session?.fx?.map(slot => slot.algorithm)) !== fxSignature) {render(); return;}
+    for (const slot of session?.fx ?? []) for (const parameter of slot.parameters) {const input = fxInputs.get(`${slot.slot}:${parameter.index}`); if (input) {input.disabled = !session?.connected || parameter.raw === null; if (document.activeElement !== input) input.value = String(parameter.raw ?? "");}}
+  }
 }
 async function refresh(): Promise<void> {
   const next = await transport.snapshot(); if (!next) return;

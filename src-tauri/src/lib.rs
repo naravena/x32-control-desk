@@ -71,6 +71,14 @@ async fn write(command: Write, state: tauri::State<'_, Mutex<Host>>) -> Result<(
     session.write(command).await.map_err(|e| e.to_string())
 }
 #[tauri::command]
+async fn write_fx(
+    command: x32_core::fx::FxWrite,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<(), String> {
+    let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
+    session.write_fx(command).await.map_err(|e| e.to_string())
+}
+#[tauri::command]
 fn read_presets(app: tauri::AppHandle) -> Result<PresetFile, String> {
     let path = app
         .path()
@@ -101,7 +109,8 @@ pub fn run() {
             snapshot,
             write,
             read_presets,
-            save_presets
+            save_presets,
+            write_fx
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

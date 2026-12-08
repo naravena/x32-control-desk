@@ -11,7 +11,8 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 2 — Interfaz adjunta | Parcial; mezclador y gestos implementados, validación visual y vistas avanzadas pendientes |
 | 3 — Tauri Windows | IPC y build Windows implementados; descubrimiento y binario de medidores pendientes |
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
-| 4B–4D — Funciones avanzadas | Pendiente |
+| 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
+| 4C–4D — Funciones avanzadas | Pendiente |
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
 
@@ -105,6 +106,17 @@ no valor por defecto. UI explica bloqueos de gain/phantom/AES50/Card/User/XLR.
 La referencia legacy `/outputs/main` no acredita correspondencia XLR física:
 falta mapa por firmware y origen→destino verificado. Activación 4A bloqueada
 por esa dependencia; no se inventan rutas. Se continúa con 4B independiente.
+
+### Fase 4B — FX conocido
+
+Rack de ocho slots con estado desconocido explícito; FX 1–4 consulta algoritmo
+y parámetros conocidos de Hall/Plate/Delay/Chorus extraídos del dominio legacy.
+Escritura normalizada 0–1 solo con valor/algoritmo observados, sesión vigente y
+rango validado en core. Cambio de algoritmo invalida parámetros. Sim refleja
+parámetros; IPC/transport/UI actualizados juntos y mantienen inputs/foco.
+No se amplía a GEQ/compresores, 5–8, inserts/bypass o enums sin catálogo
+acreditado; esa parte de 4B queda pendiente de documentación, no acreditada por
+el sim. Curvas físicas preservadas en core, UI no inventa unidades.
 
 | Función actual | Legacy conservado | v2 Fase 0 |
 |---|---|---|

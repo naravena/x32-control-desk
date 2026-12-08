@@ -39,6 +39,12 @@ impl Simulator {
                 }
             }
             let mut buffer = vec![0u8; 65536];
+            for slot in 1..=4 {
+                values.insert(format!("/fx/{slot:02}/type"), Value::Int(0));
+                for index in 1..=12 {
+                    values.insert(format!("/fx/{slot:02}/par/{index:02}"), Value::Float(0.5));
+                }
+            }
             let mut received = 0;
             let mut held = None;
             loop {

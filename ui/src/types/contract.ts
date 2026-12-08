@@ -68,7 +68,9 @@ export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "ma
 export type Parameter = "fader" | "mute" | "solo" | "name" | "color";
 export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
-export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]}
+export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]; fx?: FxSlot[]}
+export interface FxSlot {slot: number; algorithm: number | null; name: string; supported: boolean; parameters: {index: number; label: string; raw: number | null}[]}
+export interface FxWrite {sessionId: string; slot: number; algorithm: number; index: number; raw: number}
 export interface CoreWrite {sessionId: string; target: Target; parameter: Parameter; value: Setting}
 export interface PresetFile {version: 1; presets: Record<string, Record<string, Setting>>; legacyRows: string[][]}
 export interface PreampResolution {physicalId: string; affectedChannels: number[]; routingRevision: number}
@@ -80,5 +82,6 @@ export interface DeskTransport {
   disconnect(): Promise<void>;
   snapshot(): Promise<CoreSnapshot | null>;
   write(command: CoreWrite): Promise<void>;
+  writeFx(command: FxWrite): Promise<void>;
   dispose(): void;
 }

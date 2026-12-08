@@ -21,6 +21,7 @@ pub struct Snapshot {
     pub revision: u64,
     pub connected: bool,
     pub controls: Vec<Control>,
+    pub fx: Vec<crate::fx::FxSlot>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,11 +35,16 @@ struct Action {
     write: Write,
     reply: oneshot::Sender<Result<(), Error>>,
 }
+struct FxAction {
+    write: crate::fx::FxWrite,
+    reply: oneshot::Sender<Result<(), Error>>,
+}
 #[derive(Clone)]
 pub struct Session {
     commands: mpsc::Sender<Action>,
     pub snapshots: watch::Receiver<Snapshot>,
     cancel: watch::Sender<bool>,
+    fx_commands: mpsc::Sender<FxAction>,
 }
 impl Session {
     pub async fn connect(endpoint: SocketAddr) -> Result<Self, Error> {
@@ -56,14 +62,19 @@ impl Session {
             revision: 0,
             connected: false,
             controls: state.controls.clone(),
+            fx: crate::fx::Rack::default().slots,
         });
         let (commands, actions) = mpsc::channel(64);
         let (cancel, cancelled) = watch::channel(false);
-        tokio::spawn(run(socket, state, snapshots, actions, cancelled));
+        let (fx_commands, fx_actions) = mpsc::channel(16);
+        tokio::spawn(run(
+            socket, state, snapshots, actions, fx_actions, cancelled,
+        ));
         Ok(Self {
             commands,
             snapshots: receiver,
             cancel,
+            fx_commands,
         })
     }
     pub async fn write(&self, write: Write) -> Result<(), Error> {
@@ -76,15 +87,28 @@ impl Session {
     pub fn close(&self) {
         let _ = self.cancel.send(true);
     }
+    pub async fn write_fx(&self, write: crate::fx::FxWrite) -> Result<(), Error> {
+        let (reply, response) = oneshot::channel();
+        self.fx_commands
+            .try_send(FxAction { write, reply })
+            .map_err(|_| Error::Queue)?;
+        response.await.map_err(|_| Error::Queue)?
+    }
 }
 async fn run(
     mut socket: UdpSocket,
     mut state: State,
     snapshots: watch::Sender<Snapshot>,
     mut actions: mpsc::Receiver<Action>,
+    mut fx_actions: mpsc::Receiver<FxAction>,
     mut cancelled: watch::Receiver<bool>,
 ) {
-    let queries: Vec<String> = state.queries().map(str::to_owned).collect();
+    let queries: Vec<String> = state
+        .queries()
+        .map(str::to_owned)
+        .chain(crate::fx::Rack::queries())
+        .collect();
+    let mut fx = crate::fx::Rack::default();
     let mut next = 0;
     let mut pace = interval(Duration::from_millis(3));
     let mut heartbeat = interval(Duration::from_secs(4));
@@ -94,6 +118,11 @@ async fn run(
     loop {
         tokio::select! { biased;
             _=cancelled.changed()=>break,
+            action=fx_actions.recv()=>{
+                let Some(action)=action else{break};let current=snapshots.borrow().clone();
+                let result=if action.write.session_id!=current.session_id{Err(Error::StaleSession)}else if !current.connected{Err(Error::Unknown)}else{match fx.prepare(&action.write){Ok(message)=>match codec::encode(&message.address,&message.values){Ok(packet)=>socket.send(&packet).await.map(|_|()).map_err(Error::from),Err(error)=>Err(error)},Err(error)=>Err(error)}};
+                let _=action.reply.send(result);
+            },
             action=actions.recv()=>{
                 let Some(action)=action else{break};
                 let current=snapshots.borrow().clone();
@@ -106,9 +135,9 @@ async fn run(
                 let _=action.reply.send(result);
             },
             result=socket.recv(&mut buffer)=>{
-                if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) && (state.observe(&message)||message.address=="/xinfo") {
+                if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) && (state.observe(&message)||fx.observe(&message)||message.address=="/xinfo") {
 
-                        last_response=Instant::now();snapshots.send_modify(|s|{s.connected=true;s.controls=state.controls.clone();s.revision+=1;});
+                        last_response=Instant::now();snapshots.send_modify(|s|{s.connected=true;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.revision+=1;});
                 }
             },
             _=pace.tick(),if next<queries.len()=>{
@@ -122,9 +151,10 @@ async fn run(
                     // A fresh local port prevents replies queued for the previous epoch
                     // from restoring obsolete observations after reconnect.
                     if let Ok(peer)=socket.peer_addr() && let Ok(fresh)=UdpSocket::bind(if peer.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await && fresh.connect(peer).await.is_ok(){socket=fresh;}
-                    state=State::default();next=0;last_response=Instant::now();
+                    state=State::default();fx=crate::fx::Rack::default();next=0;last_response=Instant::now();
+                    while let Ok(action)=fx_actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     while let Ok(action)=actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
-                    snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.revision+=1;});
+                    snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.revision+=1;});
                 }
             }
         }

@@ -2,6 +2,18 @@
 
 ## 4A — guardas sensibles, no rutas habilitadas
 
+## 4B — FX conocido
+
+CoreSnapshot.fx: ocho slots con slot, algorithm anulable, name, supported y
+parameters ({index 1-based, label, raw anulable normalizado 0–1}). Solo FX 1–4
+y algoritmos 0/5/10/13 del modelo legacy tienen catálogo flotante. Enums,
+inserts, bypass y FX 5–8 no se habilitan sin evidencia. `write_fx({command})`
+con FxWrite {sessionId, slot, algorithm, index, raw}: Rust revalida algoritmo
+observado antes de enviar y rechaza parámetros desconocidos. Sin reintentos
+ni optimismo: raw sigue siendo observado hasta eco. Un cambio de algoritmo
+vacía parámetros observados. Unidades físicas del catálogo heredado aún no
+expuestas; UI indica explícitamente normalizado, sin duplicar conversiones.
+
 PreampResolution vincula physicalId, affectedChannels y routingRevision.
 Confirmation añade sessionId y debe ser idéntica al volver a resolver antes
 de cualquier escritura. Cambio de destino, canales afectados, revisión o
