@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es" class="theme-dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#202020">
+  <meta name="description" content="Demo interactiva de control remoto X32 Rack. Los controles y medidores son simulados.">
+  <title>X32 Remote — Live Mixer Control</title>
+  <link rel="stylesheet" href="/x32.css">
+  <script src="/x32.js" defer></script>
+</head>
+<body>
+  <div class="console-app" id="consoleApp">
+    <header class="topbar">
+      <a class="brand" href="#mixer" data-nav="Mixer" aria-label="X32 Remote, Mixer">
+        <span class="brand-mark" aria-hidden="true">X32</span>
+        <span class="brand-name">X32 <small>REMOTE</small></span>
+      </a>
+      <button class="connection" data-action="nav" data-view="Setup" aria-label="Editar conexión">
+        <span class="status-light" id="topStatusLight"></span>
+        <span class="connection-copy"><b id="topStatus">DEMO CONNECTED</b><small>192.168.1.64 : 10023</small></span>
+        <span aria-hidden="true">v</span>
+      </button>
+      <div class="top-scene"><span>SCENE</span><button data-action="nav" data-view="Show Control"><span aria-hidden="true">SC</span><b id="activeSceneTop">Soundcheck</b><span>v</span></button></div>
+      <div class="top-spacer"></div>
+      <button class="sof-top" id="sofTop" data-action="toggle-sof"><span aria-hidden="true">SND</span> SENDS ON FADER <b id="sofState">OFF</b></button>
+      <button class="icon-button top-menu" data-action="toggle-menu" aria-label="More options">...</button>
+      <button class="icon-button theme-button" data-action="theme" aria-label="Cambiar tema">Aa</button>
+      <div class="overflow-menu" id="overflowMenu" hidden>
+        <b>Console options</b>
+        <label>Density<select id="densitySelect"><option>Compact</option><option selected>Standard</option><option>Touch</option></select></label>
+        <label>Simulated state<select id="statusSelect"><option>Disconnected</option><option>Connecting</option><option selected>DEMO connected</option><option>No response</option></select></label>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="sidebar">
+        <span class="sidebar-label">WORKSPACE</span>
+        <nav id="mainNav" aria-label="Main navigation">
+          <button class="nav-item selected" data-action="nav" data-view="Mixer" title="Mixer"><span class="nav-glyph">MIX</span><span>Mixer</span></button>
+          <button class="nav-item" data-action="nav" data-view="Channel Strip" title="Channel Strip"><span class="nav-glyph">CH</span><span>Channel Strip</span></button>
+          <button class="nav-item" data-action="nav" data-view="FX Rack" title="FX Rack"><span class="nav-glyph">FX</span><span>FX Rack</span></button>
+          <button class="nav-item" data-action="nav" data-view="Routing" title="Routing"><span class="nav-glyph">I/O</span><span>Routing</span></button>
+          <button class="nav-item" data-action="nav" data-view="Show Control" title="Show Control"><span class="nav-glyph">SC</span><span>Show Control</span></button>
+          <button class="nav-item" data-action="nav" data-view="Setup" title="Setup"><span class="nav-glyph">SET</span><span>Setup</span></button>
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="sidebar-label">MIXER STATUS</span>
+          <div class="sidebar-state"><i class="status-light"></i><span id="sideStatus">Demo session</span></div>
+          <div class="side-meta"><span>I/O · Sample meters</span><span>TIME · <time id="clock"></time></span></div>
+          <span class="help-link">HELP · Console help</span>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <div class="subnav" id="subnav" aria-label="Console sections">
+          <button class="subnav-item selected" data-action="nav" data-view="Mixer">Mixer</button>
+          <button class="subnav-item" data-action="nav" data-view="Channel Strip">Channel Strip</button>
+          <button class="subnav-item" data-action="nav" data-view="FX Rack">FX Rack</button>
+          <button class="subnav-item" data-action="nav" data-view="Routing">Routing</button>
+          <button class="subnav-item" data-action="nav" data-view="Show Control">Show Control</button>
+          <button class="subnav-item" data-action="nav" data-view="Setup">Setup</button>
+        </div>
+        <section class="view-heading" id="viewHeading"></section>
+        <section class="view-content" id="viewContent" aria-live="polite"></section>
+      </main>
+    </div>
+    <footer class="statusbar"><div><i class="status-light"></i><b id="footerStatus">DEMO</b><span class="divider"></span>X32 Rack<span class="divider"></span>48 kHz · Internal</div><div><i class="warning-light"></i>Meters and RTA are simulated<span class="divider"></span>Firmware 4.09 (sample)</div></footer>
+  </div>
+  <dialog id="confirmDialog" class="confirm-dialog">
+    <form method="dialog"><span class="confirm-mark">!</span><h2 id="confirmTitle">Confirm action</h2><p id="confirmText"></p><div class="dialog-actions"><button class="button quiet" value="cancel">Cancel</button><button class="button primary" id="confirmAction" value="confirm">Confirm</button></div></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

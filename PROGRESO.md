@@ -1,5 +1,23 @@
 # Progreso de X32 Control Desk
 
+## Migración v2 — estado actual
+
+Preparación documental hecha: AGENTS.md, docs/PLAN_V2.md y diseño original en docs/design-reference/. La aplicación sigue siendo egui; no se ha iniciado la migración técnica. Las fases v2 son independientes de las fases 0–11 históricas descritas más abajo.
+
+| Fase v2 | Estado |
+|---|---|
+| 0 — Base, referencia y Bun | Pendiente |
+| 1 — Core asíncrono | Pendiente |
+| 2 — Interfaz adjunta | Pendiente |
+| 3 — Tauri Windows | Pendiente |
+| 4A–4D — Funciones avanzadas | Pendiente |
+| 5 — Bridge/web/iOS | Pendiente |
+| 6 — Android/CI | Pendiente |
+
+Siguiente acción: ejecutar únicamente Fase 0 de docs/PLAN_V2.md. Cierre por fase/subfase: comprobaciones pertinentes, commit y push, luego revisión antes de continuar. Para saber rama/HEAD y si el push está confirmado, consultar Git; los datos de las secciones históricas siguientes reflejan ejecuciones anteriores.
+
+## Histórico de la versión egui
+
 ## Estado general
 
 Trabajo local en la rama `master`; no se ha hecho push. Las fases 0-11 tienen commit individual. La compilación de release termina sin errores ni warnings nuevos. No se conectó a la X32 Rack real durante esta ejecución.
