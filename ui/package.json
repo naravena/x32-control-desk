@@ -1,0 +1,17 @@
+{
+  "name": "x32-control-desk-ui",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun --hot tools/dev.ts",
+    "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.tools.json",
+    "lint": "oxlint --deny-warnings src tools",
+    "test": "bun test",
+    "build": "bun build ./index.html --outdir ./dist --target browser --minify"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "oxlint": "1.97.0"
+  }
+}

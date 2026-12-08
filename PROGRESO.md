@@ -2,11 +2,11 @@
 
 ## Migración v2 — estado actual
 
-Preparación documental hecha: AGENTS.md, docs/PLAN_V2.md y diseño original en docs/design-reference/. La aplicación sigue siendo egui; no se ha iniciado la migración técnica. Las fases v2 son independientes de las fases 0–11 históricas descritas más abajo.
+Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo conservado en legacy, shell HTML/TypeScript estricto derivado de la referencia y Bun 1.4.5 fijado. El diseño original queda intacto y no se importa su JS simulado. No hay mezcla, red, Tauri ni DEMO funcional nuevos. Las fases v2 son independientes de las fases 0–11 históricas descritas más abajo.
 
 | Fase v2 | Estado |
 |---|---|
-| 0 — Base, referencia y Bun | Pendiente |
+| 0 — Base, referencia y Bun | Completada; revisión antes de Fase 1 |
 | 1 — Core asíncrono | Pendiente |
 | 2 — Interfaz adjunta | Pendiente |
 | 3 — Tauri Windows | Pendiente |
@@ -14,7 +14,38 @@ Preparación documental hecha: AGENTS.md, docs/PLAN_V2.md y diseño original en 
 | 5 — Bridge/web/iOS | Pendiente |
 | 6 — Android/CI | Pendiente |
 
-Siguiente acción: ejecutar únicamente Fase 0 de docs/PLAN_V2.md. Cierre por fase/subfase: comprobaciones pertinentes, commit y push, luego revisión antes de continuar. Para saber rama/HEAD y si el push está confirmado, consultar Git; los datos de las secciones históricas siguientes reflejan ejecuciones anteriores.
+HEAD de partida: `08acc0e`. El commit de cierre es el que contiene esta entrada
+(`Fase 0: Prepara migración y Bun`); consultar `git log -1` para su hash final.
+Rama de trabajo aislada por el host: `agents/lee-agents-md-y-el-apartado-migracio-n`.
+Siguiente acción: PARAR para revisión; no iniciar Fase 1 sin petición.
+
+Comprobaciones Fase 0: frozen install, typecheck (browser y herramientas separados),
+lint, build y test UI correctos (1 prueba, 6 aserciones); error temporal de tipo
+y `debugger` rechazados por las puertas y retirados. `cargo fmt --check`,
+clippy workspace con warnings como errores y tests workspace correctos (2 pruebas).
+Build release de egui por `legacy/Cargo.toml --locked` correcto. Blobs de todos
+los módulos, manifiesto y lockfile legacy idénticos al HEAD base; referencia sin
+cambios. Dev en 127.0.0.1:1420 y recursos HTTP 200; recursos de dist resueltos.
+CI Windows incorpora las mismas puertas y build legacy; ejecución remota pendiente.
+
+Excepción acreditada: Bun 1.4.5 ofrece `bun check`, pero no `bun lint`;
+Oxlint 1.97.0 fijado para lint real (ver ARCHITECTURE.md). Contrato inicial v1
+documentado junto con su espejo TS y paquete binario reservado, sin productor.
+No se han añadido rutas OSC activas. No se han leído/escrito datos de usuario,
+ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
+de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
+
+### Matriz inicial de paridad v2
+
+| Función actual | Legacy conservado | v2 Fase 0 |
+|---|---|---|
+| Conexión, descubrimiento y probe OSC | Sí; sin cambios | Pendiente, sin red |
+| Mezcla, mute/solo, envíos, grupos y medidores | Sí | Pendiente, controles inactivos |
+| EQ, gate, dinámica, FX, ruteo, Monitor/RTA | Sí; límites históricos vigentes | Pendiente |
+| Escenas de solo lectura y Talkback limitado | Sí; sin ampliar permisos | Pendiente |
+| Presets y ajustes locales | Sí; rutas y archivos intactos | Sin acceso a datos |
+| Tema/navegación Fluent de referencia | Original intacto | Shell, claro/oscuro; sin funciones simuladas |
+| CLI/sim/bridge independientes | No existían | Fronteras mínimas, bridge apagado |
 
 ## Histórico de la versión egui
 

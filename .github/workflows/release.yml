@@ -21,7 +21,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Compilar version optimizada
-        run: cargo build --release --locked
+        run: cargo build --manifest-path legacy/Cargo.toml --release --locked
 
       - name: Crear Release y adjuntar el ejecutable
         uses: softprops/action-gh-release@v2
@@ -29,4 +29,4 @@ jobs:
           name: X32 Control Desk ${{ github.ref_name }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: target/release/x32-control-desk.exe
+          files: legacy/target/release/x32-control-desk.exe

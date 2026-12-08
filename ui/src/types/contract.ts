@@ -1,0 +1,64 @@
+/** Contract v1 — see CONTRACT.md. No OSC addresses cross this boundary. */
+export const CONTRACT_VERSION = 1 as const;
+export type SessionId = string;
+export type RequestId = string;
+export type ChannelId = string;
+export type ConnectionState = "disconnected" | "connecting" | "connected" | "unresponsive";
+export type SessionMode = "real" | "demo";
+export type Availability = "pending" | "available" | "unsupported";
+export interface Capabilities {
+  readState: Availability;
+  writeMix: Availability;
+  meters: Availability;
+  physicalPreamp: Availability;
+}
+export interface Session {
+  sessionId: SessionId | null;
+  mode: SessionMode | null;
+  connection: ConnectionState;
+  capabilities: Capabilities;
+}
+export interface Envelope {
+  version: typeof CONTRACT_VERSION;
+  requestId: RequestId;
+}
+/** Connect never writes mixing parameters. Real connection is not implemented yet. */
+export type Command = Envelope & (
+  | { kind: "connect"; mode: SessionMode; endpoint: { host: string; port: number } | null }
+  | { kind: "disconnect" | "snapshot"; sessionId: SessionId }
+);
+export interface ChannelState {
+  channelId: ChannelId;
+  /** null = unknown, finite dB only; negative infinity is never JSON. */
+  faderDb: number | null;
+  muted: boolean | null;
+  observation: "observed" | "pending" | "unknown";
+}
+export interface Snapshot {
+  kind: "snapshot";
+  version: typeof CONTRACT_VERSION;
+  session: Session;
+  revision: number;
+  channels: ChannelState[];
+}
+export interface Delta {
+  kind: "delta";
+  version: typeof CONTRACT_VERSION;
+  sessionId: SessionId;
+  baseRevision: number;
+  revision: number;
+  channels: ChannelState[];
+}
+export interface TransportError {
+  kind: "error";
+  version: typeof CONTRACT_VERSION;
+  requestId: RequestId;
+  sessionId: SessionId | null;
+  code: "versionMismatch" | "staleSession" | "unavailable" | "invalidRequest" | "permissionDenied";
+  message: string;
+}
+export type TransportEvent = Snapshot | Delta | TransportError;
+export interface X32Transport {
+  request(command: Command): Promise<Snapshot | TransportError>;
+  subscribe(listener: (event: TransportEvent) => void): () => void;
+}

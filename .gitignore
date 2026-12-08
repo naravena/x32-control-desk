@@ -1,2 +1,9 @@
 /target/
+/legacy/target/
+/ui/node_modules/
+/ui/dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
 *.log

@@ -41,15 +41,16 @@ Al conectar, la app solicita el estado de las secciones y activa la suscripción
 Requiere Rust y Cargo instalados. Desde esta carpeta:
 
 ```powershell
-cargo build --release
+cargo build --manifest-path legacy/Cargo.toml --release --locked
 ```
 
-El ejecutable se genera en `target\release\x32-control-desk.exe`.
+El ejecutable egui se genera en `legacy\target\release\x32-control-desk.exe`.
+La base v2 y sus comandos están documentados en [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Diagnóstico OSC de solo lectura
 
 ```powershell
-target\release\x32-control-desk.exe --probe 192.168.1.113
+legacy\target\release\x32-control-desk.exe --probe 192.168.1.113
 ```
 
 La prueba consulta información de la mesa y medidores durante unos segundos; no envía cambios de mezcla. Si Windows solicita permiso de red, permite la comunicación en redes privadas para recibir respuestas UDP.

@@ -1,0 +1,35 @@
+name: Comprobaciones v2 y legacy
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Instalar UI reproducible
+        working-directory: ui
+        run: bun install --frozen-lockfile
+      - name: Tipos
+        working-directory: ui
+        run: bun run typecheck
+      - name: Lint
+        working-directory: ui
+        run: bun run lint
+      - name: Pruebas UI
+        working-directory: ui
+        run: bun run test
+      - name: Bundle estático
+        working-directory: ui
+        run: bun run build
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Mantener egui funcional
+        run: cargo build --manifest-path legacy/Cargo.toml --release --locked

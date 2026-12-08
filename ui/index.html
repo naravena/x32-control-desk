@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es" class="theme-dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#202020">
+  <meta name="description" content="Base de migración v2. Sin conexión ni controles de mezcla activos.">
+  <title>X32 Control Desk — Base v2</title>
+  <link rel="stylesheet" href="./src/x32.css">
+  <link rel="stylesheet" href="./src/shell.css"><script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+  <div class="console-app" id="consoleApp">
+    <header class="topbar">
+      <a class="brand" href="#mixer" data-nav="Mezclador" aria-label="X32 Control Desk, mezclador">
+        <span class="brand-mark" aria-hidden="true">X32</span>
+        <span class="brand-name">X32 <small>CONTROL DESK</small></span>
+      </a>
+      <button disabled class="connection" data-action="nav" data-view="Configuración" aria-label="Editar conexión">
+        <span class="status-light" id="topStatusLight"></span>
+        <span class="connection-copy"><b id="topStatus">DESCONECTADO</b><small>Transporte pendiente</small></span>
+        <span aria-hidden="true">v</span>
+      </button>
+      <div class="top-scene"><span>ESCENA</span><button disabled data-action="nav" data-view="Escenas"><span aria-hidden="true">SC</span><b id="activeSceneTop">Desconocida</b><span>v</span></button></div>
+      <div class="top-spacer"></div>
+      <button disabled class="sof-top" id="sofTop" data-action="toggle-sof"><span aria-hidden="true">SND</span> ENVÍOS EN FADER <b id="sofState">NO</b></button>
+      <button disabled class="icon-button top-menu" data-action="toggle-menu" aria-label="Más opciones">...</button>
+      <button id="themeButton" aria-pressed="false" class="icon-button theme-button" data-action="theme" aria-label="Cambiar tema">Aa</button>
+      <div class="overflow-menu" id="overflowMenu" hidden>
+        <b>Opciones</b>
+        <label>Densidad<select id="densitySelect"><option>Compacta</option><option selected>Estándar</option><option>Táctil</option></select></label>
+        <label>Estado simulado<select id="statusSelect"><option>Desconectado</option><option>Conectando</option><option selected>DEMO connected</option><option>Sin respuesta</option></select></label>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="sidebar">
+        <span class="sidebar-label">ESPACIO DE TRABAJO</span>
+        <nav id="mainNav" aria-label="Navegación principal">
+          <button disabled class="nav-item selected" data-action="nav" data-view="Mezclador" title="Mezclador"><span class="nav-glyph">MIX</span><span>Mezclador</span></button>
+          <button disabled class="nav-item" data-action="nav" data-view="Procesado" title="Procesado"><span class="nav-glyph">CH</span><span>Procesado</span></button>
+          <button disabled class="nav-item" data-action="nav" data-view="Rack FX" title="Rack FX"><span class="nav-glyph">FX</span><span>Rack FX</span></button>
+          <button disabled class="nav-item" data-action="nav" data-view="Ruteo" title="Ruteo"><span class="nav-glyph">I/O</span><span>Ruteo</span></button>
+          <button disabled class="nav-item" data-action="nav" data-view="Escenas" title="Escenas"><span class="nav-glyph">SC</span><span>Escenas</span></button>
+          <button disabled class="nav-item" data-action="nav" data-view="Configuración" title="Configuración"><span class="nav-glyph">SET</span><span>Configuración</span></button>
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="sidebar-label">ESTADO DE LA MESA</span>
+          <div class="sidebar-state"><i class="status-light"></i><span id="sideStatus">Sin sesión</span></div>
+          <div class="side-meta"><span>E/S · Desconocidas</span><span>HORA · <time id="clock"></time></span></div>
+          <span class="help-link">AYUDA · Migración v2</span>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <div class="subnav" id="subnav" aria-label="Secciones de la mesa">
+          <button disabled class="subnav-item selected" data-action="nav" data-view="Mezclador">Mezclador</button>
+          <button disabled class="subnav-item" data-action="nav" data-view="Procesado">Procesado</button>
+          <button disabled class="subnav-item" data-action="nav" data-view="Rack FX">Rack FX</button>
+          <button disabled class="subnav-item" data-action="nav" data-view="Ruteo">Ruteo</button>
+          <button disabled class="subnav-item" data-action="nav" data-view="Escenas">Escenas</button>
+          <button disabled class="subnav-item" data-action="nav" data-view="Configuración">Configuración</button>
+        </div>
+        <section class="view-heading" id="viewHeading"><h1>Mezclador</h1></section>
+        <section class="view-content" id="viewContent"><div class="phase-notice"><h2>Base de migración v2</h2><p>Sin conexión. No se envían órdenes ni se simula una mesa.</p><p>Las tiras, Main y el procesado se migrarán en la Fase 2. La aplicación egui sigue disponible mediante el iniciador habitual.</p></div></section>
+      </main>
+    </div>
+    <footer class="statusbar"><div><i class="status-light"></i><b id="footerStatus">SIN CONEXIÓN</b><span class="divider"></span>X32 Rack<span class="divider"></span>Reloj desconocido</div><div><i class="warning-light"></i>Medidores y RTA no disponibles<span class="divider"></span>Firmware desconocido</div></footer>
+  </div>
+  <dialog id="confirmDialog" class="confirm-dialog">
+    <form method="dialog"><span class="confirm-mark">!</span><h2 id="confirmTitle">Confirmar acción</h2><p id="confirmText"></p><div class="dialog-actions"><button disabled class="button quiet" value="cancel">Cancelar</button><button disabled class="button primary" id="confirmAction" value="confirm">Confirmar</button></div></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

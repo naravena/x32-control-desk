@@ -1,0 +1,69 @@
+# Contrato X32Transport v1 — borrador de base
+
+Espejo tipado: [contract.ts](ui/src/types/contract.ts). No hay IPC ni wire JSON
+implementados aún. La versión Rust vive en `x32-core`; estas estructuras
+marcan la frontera de Fase 0, no acreditan funciones terminadas.
+
+## Sobre, sesión y capacidades
+
+Todo comando incluye `version: 1` y `requestId` (string opaco no vacío,
+correlación, no credencial). `sessionId` es string opaco asignado por core al
+conectar; `null` significa sin sesión. Nunca reutilizarlo al reconectar o pasar
+de DEMO a Real. `channelId` es opaco, nunca una ruta OSC.
+`Session` contiene `sessionId`, `mode` (`real|demo|null`), `connection`
+(`disconnected|connecting|connected|unresponsive`) y `capabilities`.
+Cada capacidad (`readState`, `writeMix`, `meters`, `physicalPreamp`) tiene
+`pending|available|unsupported`. Todas pendientes en el shell; Rust usa flags
+false. Ningún consumidor interpreta pendiente como permiso.
+
+## Comandos y respuestas
+
+- `connect`: `mode`, `endpoint: {host, port}|null`. En Real se requerirá host
+  y puerto entero 1–65535; DEMO no usa destino real. Solo lectura al conectar.
+- `disconnect|snapshot`: `sessionId` obligatorio y vigente.
+- No se define escritura de mezcla todavía; no se expone una API genérica OSC.
+- `request()` responde `Snapshot|TransportError`; `subscribe()` publica
+  `Snapshot|Delta|TransportError` y devuelve cancelación idempotente.
+  El adaptador actual devuelve `unavailable` (o `versionMismatch`), sin cola,
+  red ni eventos inventados. Desconectar no necesita drenar órdenes.
+
+`Snapshot`: `kind`, `version`, `session`, `revision`, `channels`.
+`Delta`: `kind`, `version`, `sessionId`, `baseRevision`, `revision`, `channels`.
+Revisiones enteras seguras no negativas, crecientes por sesión; delta exige
+base igual a revisión local. Si hay salto, descartar delta y pedir snapshot,
+sin repetir escrituras. Rechazar eventos de sesión vieja.
+Cada canal contiene `channelId`, `faderDb: number|null`, `muted: boolean|null`
+y `observation: observed|pending|unknown`. dB finitos; `null` desconocido, no
+silencio. Un envío UDP no implica observado. Mínimo/off de fader y rangos por
+capacidad quedan pendientes de core; no se inventa una escala en TypeScript.
+No JSON con NaN/Infinity. Orden discreto separado de medidores latest-value.
+
+Error: `kind:error`, `version`, `requestId`, `sessionId:string|null`, `code`,
+`message` en español. Códigos: `versionMismatch`, `staleSession`, `unavailable`,
+`invalidRequest`, `permissionDenied`. Rust validará versión, rango, sesión,
+capacidad y permisos antes de cualquier efecto en los futuros adaptadores.
+
+## Paquete de medidores propio v1 (reservado, sin productor todavía)
+
+Nunca reenviar un blob OSC interpretándolo como f32. Core deberá decodificar
+cada bloque OSC documentado, validar cantidad/unidades y emitir este paquete:
+
+| Offset | Tipo little-endian | Contenido |
+|---|---|---|
+| 0 | 4 bytes ASCII | `X32M` |
+| 4 | u16 | versión 1 |
+| 6 | u16 | bloque semántico (catálogo pendiente, no número OSC) |
+| 8 | u32 | longitud total bytes, exactamente 32 + 4 × count |
+| 12 | u32 | secuencia por bloque, módulo 2^32 |
+| 16 | u64 | token efímero de sesión (no credencial) |
+| 24 | u16 | count, máximo 256 |
+| 26 | u16 | unidad: 1 = dBFS, 2 = reducción dB, 3 = RTA dB |
+| 28 | u32 | reservado, cero |
+| 32 | count × f32 | valores finitos en unidad explícita |
+
+El token se negociará con el adaptador y se asociará al `sessionId` vigente;
+no se convierte un u64 a number JSON. Rechazar versión/unidad/bloque desconocidos,
+longitud inválida, reservado distinto de cero, valores no finitos y token viejo.
+No hay bloques habilitados ni floor de silencio definido: ambos pendientes de
+documentación/capturas en Fase 1. No se envían paquetes parcialmente conocidos.
+Este esquema no constituye hardware verificado.

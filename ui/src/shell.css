@@ -1,0 +1,22 @@
+/* Phase-0 shell overrides. Preserve original Fluent tokens and hierarchy. */
+body, button, input, select, small, .sidebar-label, .sidebar-state,
+.side-meta, .help-link, .statusbar, .subnav-item, .brand-name small,
+.connection-copy small, .top-scene, .sof-top { font-size: 12px; }
+body { font-size: 14px; }
+button:disabled { cursor: not-allowed; opacity: 1; color: var(--colorNeutralForeground2); }
+.phase-notice { padding: 24px; max-width: 720px; color: var(--colorNeutralForeground1); }
+.phase-notice h2 { font-size: 20px; }
+.phase-notice p { font-size: 14px; }
+.view-content { overflow: auto; }
+.status-light { background: var(--colorNeutralForeground3); box-shadow: none; }
+.statusbar { flex-wrap: wrap; height: auto; min-height: 32px; flex-basis: auto; }
+.sidebar-label, .side-meta, .help-link { color: var(--colorNeutralForeground2); }
+.topbar { flex-wrap: wrap; height: auto; min-height: 58px; flex-basis: auto; padding-block: 8px; }
+@media (max-width: 560px) {
+  .sof-top { display: none; }
+  .brand-name { font-size: 12px; }
+  .phase-notice { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
