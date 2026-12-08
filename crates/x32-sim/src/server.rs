@@ -50,22 +50,23 @@ impl Simulator {
             let mut held = None;
             loop {
                 tokio::select! {
-                    _=cancelled.changed()=>break,
-                    result=socket.recv_from(&mut buffer)=>{if let Ok((len,peer))=result&& let Ok(message)=codec::decode(&buffer[..len]){
-                        received+=1;
-                        let reply=if message.address=="/showdump" {Some(vec![Value::Text("/-show/showfile/scene/000 \"DEMO sintética\" \"No es hardware\"".into())])}else if message.address=="/-show/prepos/current" {Some(vec![Value::Int(0)])}else if message.address=="/xinfo" {Some(vec![Value::Text("127.0.0.1".into()),Value::Text("DEMO SYNTHETIC".into()),Value::Text("X32".into()),Value::Text("synthetic".into())])}else if let Some(value)=values.get_mut(&message.address){
-                            if let [new]=message.values.as_slice(){*value=new.clone();count.send_modify(|n|*n+=1);}
-                            Some(vec![value.clone()])
-                        }else{None};
-                        if faults.drop_every>0&&received%faults.drop_every==0{continue;}
-                        if let Some(reply)=reply&& let Ok(packet)=codec::encode(if message.address=="/showdump" {"node"}else{&message.address},&reply){
-                            if faults.reorder&&held.is_none(){held=Some((packet,peer));continue;}
-                            let _=socket.send_to(&packet,peer).await;
-                            if faults.duplicate_every>0&&received%faults.duplicate_every==0{let _=socket.send_to(&packet,peer).await;}
-                            if let Some((packet,peer))=held.take(){let _=socket.send_to(&packet,peer).await;}
-                        }
-                    }}
-                }
+                                    _=cancelled.changed()=>break,
+                                    result=socket.recv_from(&mut buffer)=>{if let Ok((len,peer))=result&& let Ok(message)=codec::decode(&buffer[..len]){
+                                        received+=1;
+                if message.address=="/meters" && let [Value::Text(path),Value::Int(_)]=message.values.as_slice(){let count=match path.as_str(){"/meters/1"=>96,"/meters/2"=>49,_=>0};if count>0 {let mut blob=(count as u32).to_le_bytes().to_vec();for index in 0..count{let ratio=if index<if count==96{32}else{25}{0.1f32}else{1.0f32};blob.extend_from_slice(&ratio.to_le_bytes());}if let Ok(packet)=codec::encode(path,&[Value::Blob(blob)]){let _=socket.send_to(&packet,peer).await;}}continue;}
+                                        let reply=if message.address=="/showdump" {Some(vec![Value::Text("/-show/showfile/scene/000 \"DEMO sintética\" \"No es hardware\"".into())])}else if message.address=="/-show/prepos/current" {Some(vec![Value::Int(0)])}else if message.address=="/xinfo" {Some(vec![Value::Text("127.0.0.1".into()),Value::Text("DEMO SYNTHETIC".into()),Value::Text("X32".into()),Value::Text("synthetic".into())])}else if let Some(value)=values.get_mut(&message.address){
+                                            if let [new]=message.values.as_slice(){*value=new.clone();count.send_modify(|n|*n+=1);}
+                                            Some(vec![value.clone()])
+                                        }else{None};
+                                        if faults.drop_every>0&&received%faults.drop_every==0{continue;}
+                                        if let Some(reply)=reply&& let Ok(packet)=codec::encode(if message.address=="/showdump" {"node"}else{&message.address},&reply){
+                                            if faults.reorder&&held.is_none(){held=Some((packet,peer));continue;}
+                                            let _=socket.send_to(&packet,peer).await;
+                                            if faults.duplicate_every>0&&received%faults.duplicate_every==0{let _=socket.send_to(&packet,peer).await;}
+                                            if let Some((packet,peer))=held.take(){let _=socket.send_to(&packet,peer).await;}
+                                        }
+                                    }}
+                                }
             }
         });
         Ok(Self {

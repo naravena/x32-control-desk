@@ -4,18 +4,34 @@ declare global { interface Window { __TAURI__?: {core: {invoke: Invoke}} } }
 /** Local IPC or authenticated same-origin bridge; never direct UDP or TS simulation. */
 export class PlatformTransport implements DeskTransport {
   private closed = false;
+  private socket: WebSocket | null = null;
+  private latest: CoreSnapshot | null = null;
+  private lastFrame = 0;
+  private meters = new Map<number, ArrayBuffer>();
+  private openSocket(): void {
+    if (window.__TAURI__ || this.socket || this.closed) return;
+    const url = new URL("/api/ws", location.href); url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(url,"x32-v1"); this.socket = socket;
+    socket.binaryType = "arraybuffer";
+    socket.addEventListener("message", () => {this.lastFrame = performance.now();});
+    socket.addEventListener("message", event => {if (event.data instanceof ArrayBuffer) {if (event.data.byteLength >= 32 && event.data.byteLength <= 1056) this.meters.set(new DataView(event.data).getUint16(6,true),event.data); return;} if (typeof event.data !== "string") return; try {const value = JSON.parse(event.data) as CoreSnapshot; if (typeof value.sessionId === "string" && Number.isSafeInteger(value.revision) && typeof value.connected === "boolean" && Array.isArray(value.controls) && value.controls.length < 4096) {if (value.sessionId !== this.latest?.sessionId || !value.connected) this.meters.clear();this.latest = value;}} catch {socket.close();}});
+    socket.addEventListener("close", () => {if (this.socket !== socket) return; this.socket = null; this.latest = null; this.meters.clear();});
+  }
   private async call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     if (this.closed) throw new Error("Transporte cerrado");
-    if (window.__TAURI__) return window.__TAURI__.core.invoke<T>(command, args);
-    const response = await fetch(`/api/${command}`, {method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(args), credentials: "same-origin"});
+    if (window.__TAURI__) return window.__TAURI__.core.invoke<T>(command, {version:1,...args});
+    const response = await fetch(`/api/${command}`, {method: "POST", headers: {"Content-Type":"application/json","X-X32-Contract-Version":"1"}, body: JSON.stringify(args), credentials: "same-origin"});
     if (!response.ok) throw new Error(response.status === 404 ? "Requiere Tauri o bridge iniciado explícitamente" : "Solicitud rechazada por el servidor");
     return await response.json() as T;
   }
-  async connect(mode: SessionMode, endpoint: string | null): Promise<void> { await this.call("connect", {mode, endpoint}); }
-  async disconnect(): Promise<void> { await this.call("disconnect"); }
-  snapshot(): Promise<CoreSnapshot | null> { return this.call("snapshot"); }
+  private invalidate(): void {this.latest = null;this.meters.clear();this.socket?.close();this.socket = null;}
+  async connect(mode: SessionMode, endpoint: string | null): Promise<void> { this.invalidate(); await this.call("connect", {mode, endpoint}); }
+  async disconnect(): Promise<void> { this.invalidate(); await this.call("disconnect"); }
+  async snapshot(): Promise<CoreSnapshot | null> {if (this.latest && this.socket?.readyState === WebSocket.OPEN && performance.now() - this.lastFrame < 2000) return this.latest; if (this.latest) this.invalidate(); const fresh = await this.call<CoreSnapshot | null>("snapshot"); this.openSocket(); return fresh;}
   async write(command: CoreWrite): Promise<void> { await this.call("write", {command}); }
   async writeFx(command: FxWrite): Promise<void> {await this.call("write_fx", {command});}
   async readShow(sessionId: string): Promise<void> {await this.call("read_show", {sessionId});}
-  dispose(): void { this.closed = true; }
+  async pair(code: string): Promise<void> {await this.call("pair", {code}); this.latest = null; this.openSocket();}
+  async meter(block: number): Promise<ArrayBuffer | null> {if (!window.__TAURI__) return this.meters.get(block) ?? null; try {return await this.call<ArrayBuffer>("read_meter",{block});} catch {return null;}}
+  dispose(): void { this.closed = true; this.latest = null; this.socket?.close(); }
 }

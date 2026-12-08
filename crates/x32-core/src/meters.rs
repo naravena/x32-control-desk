@@ -1,5 +1,32 @@
 //! Documented X32 blocks only; never reinterpret an unknown OSC blob as floats.
 use crate::state::Error;
+pub fn blocks(
+    osc_block: u16,
+    blob: &[u8],
+    sequence: u32,
+    session: u64,
+) -> Result<Vec<(u16, Vec<u8>)>, Error> {
+    let values = decode_blob(osc_block, blob)?;
+    let parts: Vec<(u16, u16, Vec<f32>)> = match osc_block {
+        1 => vec![
+            (1, 1, values[..32].to_vec()),
+            (2, 2, values[32..64].iter().map(|v| (-v).max(0.0)).collect()),
+            (3, 2, values[64..].iter().map(|v| (-v).max(0.0)).collect()),
+        ],
+        2 => vec![
+            (4, 1, values[..25].to_vec()),
+            (5, 2, values[25..].iter().map(|v| (-v).max(0.0)).collect()),
+        ],
+        15 => vec![(6, 3, values)],
+        _ => return Err(Error::Unknown),
+    };
+    parts
+        .into_iter()
+        .map(|(block, unit, values)| {
+            packet(block, sequence, session, unit, &values).map(|p| (block, p))
+        })
+        .collect()
+}
 pub fn decode_blob(block: u16, blob: &[u8]) -> Result<Vec<f32>, Error> {
     let count = u32::from_le_bytes(
         blob.get(..4)

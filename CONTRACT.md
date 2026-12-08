@@ -1,5 +1,45 @@
 # Contrato X32Transport v1 — borrador de base
 
+## Fase 5 — bridge y publicación binaria
+
+Identificadores de sesión ahora aleatorios u64 decimal por época, también tras
+reinicio del proceso; no son credenciales. Store conserva hasta 64 sesiones
+retiradas para rechazar respuestas tardías tras cambiar Real/DEMO o reconectar.
+
+Toda llamada IPC añade version:1 en argumentos; el dispatcher Tauri rechaza
+ausentes/incompatibles antes de ejecutar handlers. HTTP exige
+X-X32-Contract-Version:1, WebSocket subprotocolo x32-v1, también antes de efectos.
+
+Bridge standalone solo arranca con --serve; loopback por defecto, LAN requiere
+--allow-lan y --origin exacto. POST /api/pair con {code}: código efímero 5 min,
+cinco intentos, uso único; cookie HttpOnly/SameSite Strict de una hora, Secure
+cuando origen HTTPS. Nunca token en URL/storage/log. Roles fijados en servidor:
+FOH o IEM(bus); IEM solo observa/controla fader y mute de su bus, no Main,
+preamp, routing, FX, Show, conexión u otro bus. Los envíos IEM siguen pendientes.
+En IEM se requiere sesión iniciada por operador local --mixer.
+Origin y Host se validan; límite de cuerpo 16 KiB. No hay CORS abierto.
+WebSocket /api/ws exige cookie/origen, transmite snapshots proyectados JSON
+y, solo FOH, medidores binarios. Backpressure limita cada envío a 2 s y cierra.
+Clientes solo envían heartbeat/control WS; escrituras van por POST autenticado,
+nunca se reenvían tras reconexión. Conexión compartida: FOH explícito cambia
+sesión para todos; IEM no puede hacerlo. Un emparejamiento por arranque por ahora.
+CoreSnapshot.mode real/demo procede de Rust, no inferido de IP o UI.
+
+Catálogo binario v1 implementado: bloque 1=32 niveles entradas dBFS; 2=32 GR
+gate positivas dB; 3=32 GR comp positivas dB; 4=25 niveles salidas dBFS;
+5=24 GR salidas positivas dB; 6=100 RTA dB (decodificado, suscripción aún no
+habilitada). Floor −120 dB para cero, no NaN/Infinity. Buffers watch latest por
+bloque separados del snapshot. IPC `read_meter({block})` devuelve Response raw,
+no array JSON. DeskTransport.meter devuelve ArrayBuffer; cliente valida cabecera,
+sesión, versión, unidad, longitud, número de muestras y valores finitos.
+Canvas de entradas con equivalente meter DOM, visible a 30 FPS máximo; sin
+trabajo de pintura si secuencia no cambió. Falta integrar salida/GR/RTA visible.
+
+Dist incluye manifest/icono/safe areas, sin service worker ni caché de estado.
+HTTPS/WSS confiable requerido para capacidades de contexto seguro; HTTP LAN
+no se presenta como PWA completa. Safari/iOS, QR y emparejamiento multirrol
+concurrente siguen pendientes. No se relajan certificados.
+
 ## 4D — lectura Show
 
 `read_show({sessionId})` consulta manualmente showdump y fila resaltada, sin

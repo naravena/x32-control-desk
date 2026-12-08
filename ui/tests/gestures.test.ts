@@ -15,3 +15,4 @@ test("presentation rejects revisions older than its current snapshot", () => {
   const store = new Store(); store.update({sessionId:"1",revision:2,connected:true,controls:[]});
   expect(store.update({sessionId:"1",revision:1,connected:true,controls:[]})).toBe("ignored");
 });
+test("a delayed snapshot cannot restore a retired session", () => {const store = new Store(); store.update({sessionId:"old",revision:2,connected:true,controls:[]});store.clear();store.update({sessionId:"new",revision:1,connected:true,controls:[]});expect(store.update({sessionId:"old",revision:3,connected:true,controls:[]})).toBe("ignored");});

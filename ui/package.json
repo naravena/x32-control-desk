@@ -8,7 +8,7 @@
     "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.tools.json",
     "lint": "oxlint --deny-warnings src tools",
     "test": "bun test",
-    "build": "bun build ./index.html --outdir ./dist --target browser --minify"
+    "build": "bun tools/build.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",

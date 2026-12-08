@@ -8,6 +8,8 @@ button:disabled { cursor: not-allowed; opacity: 1; color: var(--colorNeutralFore
 .phase-notice h2 { font-size: 20px; }
 .phase-notice p { font-size: 14px; }
 .view-content { overflow: auto; }
+body { padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+.statusbar { padding-bottom:env(safe-area-inset-bottom); }
 .desk-toolbar { display:flex; flex-wrap:wrap; gap:4px; padding:8px; }
 .desk-console { display:flex; flex:1; min-height:0; gap:12px; padding:12px; }
 .desk-bank { display:flex; gap:8px; flex:1; overflow:auto; min-width:0; }
@@ -17,6 +19,7 @@ button:disabled { cursor: not-allowed; opacity: 1; color: var(--colorNeutralFore
 .desk-strip button { min-height:36px; min-width:40px; font-size:12px; }
 .desk-strip button[aria-pressed=true] { outline:2px solid var(--colorBrandForeground1); font-weight:bold; }
 .accessible-meter { width:100%; height:12px; }
+.meter-canvas { width:100%; height:12px; }
 .master-strip { flex:0 0 110px; min-width:0; }
 .master-strip .desk-strip { min-width:0; width:100%; flex:1; }
 .view-content { display:flex; flex-direction:column; }

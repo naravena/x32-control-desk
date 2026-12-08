@@ -3,20 +3,35 @@ use crate::{
     state::{Control, Error, Parameter, Setting, State, Target},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    net::SocketAddr,
-    sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
-};
+use std::{net::SocketAddr, time::Duration};
 use tokio::{
     net::UdpSocket,
     sync::{mpsc, oneshot, watch},
     time::{Instant, interval},
 };
-static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+fn fresh_id() -> Result<String, Error> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|_| Error::Unknown)?;
+    Ok(u64::from_le_bytes(bytes).to_string())
+}
+type MeterMap = std::collections::BTreeMap<u16, Vec<u8>>;
+struct RuntimeChannels {
+    actions: mpsc::Receiver<Action>,
+    fx_actions: mpsc::Receiver<FxAction>,
+    show_requests: mpsc::Receiver<ShowQuery>,
+    cancelled: watch::Receiver<bool>,
+    meters: watch::Sender<MeterMap>,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Real,
+    Demo,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    pub mode: Mode,
     pub session_id: String,
     pub revision: u64,
     pub connected: bool,
@@ -52,9 +67,16 @@ pub struct Session {
     cancel: watch::Sender<bool>,
     fx_commands: mpsc::Sender<FxAction>,
     show_queries: mpsc::Sender<ShowQuery>,
+    pub meters: watch::Receiver<MeterMap>,
 }
 impl Session {
     pub async fn connect(endpoint: SocketAddr) -> Result<Self, Error> {
+        Self::connect_mode(endpoint, Mode::Real).await
+    }
+    pub async fn connect_demo(endpoint: SocketAddr) -> Result<Self, Error> {
+        Self::connect_mode(endpoint, Mode::Demo).await
+    }
+    async fn connect_mode(endpoint: SocketAddr, mode: Mode) -> Result<Self, Error> {
         let socket = UdpSocket::bind(if endpoint.is_ipv4() {
             "0.0.0.0:0"
         } else {
@@ -63,8 +85,9 @@ impl Session {
         .await?;
         socket.connect(endpoint).await?;
         let state = State::default();
-        let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed).to_string();
+        let id = fresh_id()?;
         let (snapshots, receiver) = watch::channel(Snapshot {
+            mode,
             session_id: id,
             revision: 0,
             connected: false,
@@ -77,14 +100,18 @@ impl Session {
         let (cancel, cancelled) = watch::channel(false);
         let (fx_commands, fx_actions) = mpsc::channel(16);
         let (show_queries, show_requests) = mpsc::channel(4);
+        let (meter_sender, meters) = watch::channel(MeterMap::new());
         tokio::spawn(run(
             socket,
             state,
             snapshots,
-            actions,
-            fx_actions,
-            show_requests,
-            cancelled,
+            RuntimeChannels {
+                actions,
+                fx_actions,
+                show_requests,
+                cancelled,
+                meters: meter_sender,
+            },
         ));
         Ok(Self {
             commands,
@@ -92,6 +119,7 @@ impl Session {
             cancel,
             fx_commands,
             show_queries,
+            meters,
         })
     }
     pub async fn write(&self, write: Write) -> Result<(), Error> {
@@ -123,11 +151,16 @@ async fn run(
     mut socket: UdpSocket,
     mut state: State,
     snapshots: watch::Sender<Snapshot>,
-    mut actions: mpsc::Receiver<Action>,
-    mut fx_actions: mpsc::Receiver<FxAction>,
-    mut show_requests: mpsc::Receiver<ShowQuery>,
-    mut cancelled: watch::Receiver<bool>,
+    channels: RuntimeChannels,
 ) {
+    let RuntimeChannels {
+        mut actions,
+        mut fx_actions,
+        mut show_requests,
+        mut cancelled,
+        meters,
+    } = channels;
+    let mut meter_sequence = 0u32;
     let queries: Vec<String> = state
         .queries()
         .map(str::to_owned)
@@ -163,6 +196,9 @@ async fn run(
                 let _=action.reply.send(result);
             },
             result=socket.recv(&mut buffer)=>{
+                if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) && let Some(number)=message.address.strip_prefix("/meters/") && let Ok(block)=number.parse::<u16>() && let [crate::codec::Value::Blob(blob)]=message.values.as_slice() && let Ok(session)=snapshots.borrow().session_id.parse::<u64>() && let Ok(packets)=crate::meters::blocks(block,blob,meter_sequence,session){
+                    meter_sequence=meter_sequence.wrapping_add(1);meters.send_modify(|current|{current.extend(packets);});last_response=Instant::now();
+                }
                 if let Ok(len)=result && let Ok(message)=codec::decode(&buffer[..len]) {
                     if message.address=="node" && let [crate::codec::Value::Text(payload)]=message.values.as_slice(){let (_,scenes)=crate::show::parse_showdump_node(payload);snapshots.send_modify(|s|{for scene in scenes {if let Some(current)=s.scenes.iter_mut().find(|c|c.index==scene.index){*current=scene;}else{s.scenes.push(scene);}}s.scenes.sort_by_key(|scene|scene.index);s.revision+=1;});}
                     if message.address=="/-show/prepos/current" && let [crate::codec::Value::Int(index)]=message.values.as_slice() && (0..100).contains(index){snapshots.send_modify(|s|{s.highlighted_scene=Some(*index);s.revision+=1;});}
@@ -176,6 +212,7 @@ async fn run(
                 if let Ok(packet)=codec::encode(&queries[next],&[]){let _=socket.send(&packet).await;}next+=1;
             },
             _=heartbeat.tick()=>{ next=0;
+                for block in [1,2]{if let Ok(packet)=codec::encode("/meters",&[crate::codec::Value::Text(format!("/meters/{block}")),crate::codec::Value::Int(2)]){let _=socket.send(&packet).await;}}
                 for path in ["/xremote","/xinfo"] {if let Ok(packet)=codec::encode(path,&[]){let _=socket.send(&packet).await;}}
             },
             _=health.tick()=>{
@@ -183,10 +220,11 @@ async fn run(
                     // A fresh local port prevents replies queued for the previous epoch
                     // from restoring obsolete observations after reconnect.
                     if let Ok(peer)=socket.peer_addr() && let Ok(fresh)=UdpSocket::bind(if peer.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await && fresh.connect(peer).await.is_ok(){socket=fresh;}
-                    state=State::default();fx=crate::fx::Rack::default();next=0;last_response=Instant::now();
+                    let Ok(new_id)=fresh_id() else{break};state=State::default();fx=crate::fx::Rack::default();next=0;last_response=Instant::now();
+                    meters.send_modify(|current|current.clear());
                     while let Ok(action)=fx_actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
                     while let Ok(action)=actions.try_recv(){let _=action.reply.send(Err(Error::StaleSession));}
-                    snapshots.send_modify(|s|{s.session_id=NEXT_SESSION.fetch_add(1,Ordering::Relaxed).to_string();s.connected=false;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.scenes.clear();s.highlighted_scene=None;s.revision+=1;});
+                    snapshots.send_modify(|s|{s.session_id=new_id;s.connected=false;s.controls=state.controls.clone();s.fx=fx.slots.clone();s.scenes.clear();s.highlighted_scene=None;s.revision+=1;});
                 }
             }
         }
@@ -194,7 +232,8 @@ async fn run(
     snapshots.send_modify(|s| {
         s.connected = false;
         s.controls = Vec::new();
-        s.session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed).to_string();
+        s.session_id = String::new();
         s.revision += 1;
     });
+    meters.send_modify(|current| current.clear());
 }

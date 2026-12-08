@@ -5,3 +5,13 @@ edition.workspace = true
 
 [dependencies]
 x32-core.workspace = true
+x32-sim = { path = "../x32-sim" }
+tokio = { version = "1", features = ["net", "time", "sync", "macros", "rt-multi-thread", "signal"] }
+axum = { version = "0.8", features = ["ws"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+getrandom = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

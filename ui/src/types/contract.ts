@@ -68,7 +68,7 @@ export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "ma
 export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" | "dim" | "mono" | "latch";
 export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
-export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null}
+export interface CoreSnapshot {sessionId: string; revision: number; connected: boolean; mode?: SessionMode; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null}
 export interface SceneInfo {index: number; name: string; notes: string}
 export interface FxSlot {slot: number; algorithm: number | null; name: string; supported: boolean; parameters: {index: number; label: string; raw: number | null}[]}
 export interface FxWrite {sessionId: string; slot: number; algorithm: number; index: number; raw: number}
@@ -85,5 +85,7 @@ export interface DeskTransport {
   write(command: CoreWrite): Promise<void>;
   writeFx(command: FxWrite): Promise<void>;
   readShow(sessionId: string): Promise<void>;
+  pair(code: string): Promise<void>;
+  meter(block: number): Promise<ArrayBuffer | null>;
   dispose(): void;
 }

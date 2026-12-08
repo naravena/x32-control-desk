@@ -48,7 +48,14 @@ async fn connect(
             .map_err(|_| "IP o puerto no válidos")?,
         _ => return Err("Modo no válido".into()),
     };
-    host.session = Some(Session::connect(address).await.map_err(|e| e.to_string())?);
+    host.session = Some(
+        if host.demo.is_some() {
+            Session::connect_demo(address).await
+        } else {
+            Session::connect(address).await
+        }
+        .map_err(|e| e.to_string())?,
+    );
     Ok(())
 }
 #[tauri::command]
@@ -58,6 +65,21 @@ async fn read_show(session_id: String, state: tauri::State<'_, Mutex<Host>>) -> 
         .read_show(session_id)
         .await
         .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn read_meter(
+    block: u16,
+    state: tauri::State<'_, Mutex<Host>>,
+) -> Result<tauri::ipc::Response, String> {
+    let host = state.lock().await;
+    let session = host.session.as_ref().ok_or("Sin sesión")?;
+    let bytes = session
+        .meters
+        .borrow()
+        .get(&block)
+        .cloned()
+        .ok_or("Medidor desconocido")?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 #[tauri::command]
 async fn disconnect(state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
@@ -109,9 +131,8 @@ fn save_presets(app: tauri::AppHandle, file: PresetFile) -> Result<(), String> {
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let result = tauri::Builder::default()
-        .manage(Mutex::new(Host::default()))
-        .invoke_handler(tauri::generate_handler![
+    let handler: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
             connect,
             disconnect,
             snapshot,
@@ -119,12 +140,25 @@ pub fn run() {
             read_presets,
             save_presets,
             write_fx,
-            read_show
-        ])
+            read_show,
+            read_meter
+        ]);
+    let result = tauri::Builder::default()
+        .manage(Mutex::new(Host::default()))
+        .invoke_handler(move |invoke| {
+            if !valid_version(invoke.message.payload()) {
+                invoke.resolver.reject("Versión de contrato incompatible");
+                return true;
+            }
+            handler(invoke)
+        })
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("No se pudo iniciar X32 Control Desk: {error}");
     }
+}
+fn valid_version(body: &tauri::ipc::InvokeBody) -> bool {
+    matches!(body,tauri::ipc::InvokeBody::Json(value) if value.get("version").and_then(serde_json::Value::as_u64)==Some(1))
 }
 
 #[cfg(test)]
@@ -133,11 +167,20 @@ mod tests {
     use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
     #[test]
     fn demo_crosses_ipc_and_disconnect_clears_session() {
+        let handler: Box<
+            dyn Fn(tauri::ipc::Invoke<tauri::test::MockRuntime>) -> bool + Send + Sync,
+        > = Box::new(tauri::generate_handler![
+            connect, disconnect, snapshot, write, read_meter
+        ]);
         let app = mock_builder()
             .manage(Mutex::new(Host::default()))
-            .invoke_handler(tauri::generate_handler![
-                connect, disconnect, snapshot, write
-            ])
+            .invoke_handler(move |invoke| {
+                if !valid_version(invoke.message.payload()) {
+                    invoke.resolver.reject("Versión de contrato incompatible");
+                    return true;
+                }
+                handler(invoke)
+            })
             .build(mock_context(noop_assets()))
             .expect("mock app");
         let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -148,7 +191,11 @@ mod tests {
             callback: tauri::ipc::CallbackFn(0),
             error: tauri::ipc::CallbackFn(1),
             url: "http://tauri.localhost".parse().expect("fixture URL"),
-            body: tauri::ipc::InvokeBody::Json(body),
+            body: tauri::ipc::InvokeBody::Json({
+                let mut body = body;
+                body["version"] = serde_json::json!(1);
+                body
+            }),
             headers: Default::default(),
             invoke_key: tauri::test::INVOKE_KEY.into(),
         };
@@ -167,6 +214,42 @@ mod tests {
             .deserialize::<Option<Snapshot>>()
             .expect("DTO");
         assert!(response.is_some());
+        let mut incompatible = request(
+            "connect",
+            serde_json::json!({"mode":"demo","endpoint":null}),
+        );
+        incompatible.body = tauri::ipc::InvokeBody::Json(
+            serde_json::json!({"version":0,"mode":"demo","endpoint":null}),
+        );
+        assert!(get_ipc_response(&window, incompatible).is_err());
+        tauri::async_runtime::block_on(async {
+            let session = app
+                .state::<Mutex<Host>>()
+                .lock()
+                .await
+                .session
+                .clone()
+                .expect("session");
+            let mut meters = session.meters.clone();
+            tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                loop {
+                    if meters.borrow().contains_key(&1) {
+                        break;
+                    }
+                    meters.changed().await.expect("meter channel");
+                }
+            })
+            .await
+            .expect("synthetic meter subscription");
+        });
+        let response = get_ipc_response(
+            &window,
+            request("read_meter", serde_json::json!({"block":1})),
+        )
+        .expect("raw IPC");
+        assert!(
+            matches!(response,tauri::ipc::InvokeResponseBody::Raw(bytes) if bytes.starts_with(b"X32M")&&bytes.len()==160)
+        );
         assert!(get_ipc_response(&window,request("write",serde_json::json!({"command":{"sessionId":"stale","target":{"kind":"channel","index":1},"parameter":"fader","value":0}}))).is_err());
         assert!(get_ipc_response(&window, request("disconnect", serde_json::json!({}))).is_ok());
         let response = get_ipc_response(&window, request("snapshot", serde_json::json!({})))

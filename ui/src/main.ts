@@ -1,5 +1,6 @@
 import {PlatformTransport} from "./desk-transport";
 import {Store} from "./store";
+import {decodeMeter} from "./meters";
 import {key, strip} from "./components";
 import type {StripView} from "./components";
 import type {CoreWrite, SessionMode} from "./types/contract";
@@ -52,6 +53,7 @@ function render(): void {
     return;
   }
   if (view === "Configuración") {
+    if (!window.__TAURI__) {const pairing = document.createElement("input"); pairing.type = "password"; pairing.autocomplete = "off"; pairing.setAttribute("aria-label","Código temporal de emparejamiento"); panel.append(pairing,button("Emparejar bridge", () => {void transport.pair(pairing.value).then(() => {pairing.value = "";return refresh();}).then(render).catch(failed);})); const secure = document.createElement("p"); secure.textContent = window.isSecureContext ? "Contexto seguro del navegador; iOS requiere bridge accesible." : "HTTP LAN: no es contexto seguro; instalación PWA completa no acreditada. Usa HTTPS/WSS con certificado confiable."; panel.append(secure);}
     const label = document.createElement("label"); label.textContent = "IP y puerto de la mesa "; const endpoint = document.createElement("input"); endpoint.placeholder = "192.168.1.113:10023"; label.append(endpoint); panel.append(label);
     const connect = (next: SessionMode): void => {void transport.connect(next, next === "real" ? endpoint.value : null).then(() => {mode = next; store.clear(); return refresh();}).then(render).catch(failed);};
     panel.append(button("Conectar Real", () => connect("real")),button("Iniciar DEMO aislada", () => connect("demo")),button("Desconectar", () => {void transport.disconnect().then(() => {mode = null; store.clear(); render(); update();}).catch(failed);}));
@@ -72,7 +74,7 @@ function render(): void {
   if (view === "Ruteo") {for (const name of ["Headamp: gain / +48 V", "AES50 A/B", "Card / User Routing", "XLR / Aux / P16"]) {const control = button(`${name}: firmware/parcheo desconocidos`, () => {}); control.disabled = true; panel.append(control);} }
 }
 function update(): void {
-  const session = store.current; const text = session?.connected ? mode === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";
+  const session = store.current; const text = session?.connected ? (session.mode ?? mode) === "demo" ? "DEMO · SIMULADA" : "REAL · ESTADO OBSERVADO" : "SIN CONEXIÓN";
   if (!session?.connected) {for (const input of [...fxInputs.values(),...utilityInputs.values()]) input.disabled = true;}
   for (const id of ["#topStatus","#sideStatus","#footerStatus"]) {const label = document.querySelector(id); if (label) label.textContent = text;}
   for (const [id,tile] of views) tile.update(session?.controls.filter(c => key(c.target) === id) ?? [], session?.connected ?? false);
@@ -96,4 +98,16 @@ if (status) status.textContent = "SIN CONEXIÓN";
 render();
 async function poll(): Promise<void> {if (stopped) return; if (!document.hidden && store.current) {try {await refresh();} catch (error) {store.clear(); for (const tile of views.values()) tile.cancel(); update(); failed(error);}} setTimeout(() => void poll(),100);}
 void poll();
+let lastMeter = -1; let meterSession = "";
+async function pollMeters(): Promise<void> {
+  if (stopped) return;
+  const session = store.current;
+  if (!document.hidden && view === "Mezclador" && session?.connected) {
+    const bytes = await transport.meter(1); const block = bytes ? decodeMeter(bytes,session.sessionId) : null;
+    if (block && (lastMeter !== block.sequence || meterSession !== session.sessionId)) {lastMeter = block.sequence;meterSession = session.sessionId;for (let index = 0; index < block.samples.length;index++) {const value = block.samples[index];if (value !== undefined) views.get(key({kind:"channel",index:index+1}))?.meter(value);}}
+  }
+  setTimeout(() => void pollMeters(), !document.hidden && store.current?.connected && view === "Mezclador" ? 33 : 250);
+}
+void pollMeters();
+document.addEventListener("visibilitychange", () => {if (!document.hidden && store.current) void refresh().catch(failed);});
 window.addEventListener("pagehide", () => {stopped = true; for (const tile of views.values()) tile.cancel();transport.dispose();});

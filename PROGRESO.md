@@ -14,7 +14,7 @@ Fase 0 v2 implementada: workspace mínimo core/cli/sim/bridge, egui completo con
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
 | 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
 | 4D — Show Control | Lectura manual implementada; operaciones por firmware no acreditadas bloqueadas |
-| 5 — Bridge/web/iOS | Pendiente |
+| 5 — Bridge/web/iOS | Bridge autenticado, proyección IEM y binario; Safari/QR/multirrol y PWA completa pendientes |
 | 6 — Android/CI | Pendiente |
 
 HEAD de partida: `08acc0e`. El commit de cierre es el que contiene esta entrada
@@ -49,6 +49,25 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Matriz inicial de paridad v2
+
+### Fase 5 — bridge y web
+
+Axum standalone/embebible apagado sin --serve; loopback y LAN explícita con
+Origin/Host exactos, cuerpo 16 KiB, pairing temporal de uso único, cookie
+HttpOnly/SameSite Strict con caducidad; sin credenciales permanentes/URL.
+FOH e IEM(bus) aplicados en servidor a órdenes y snapshots; IEM no puede Main,
+otro bus, FX, Show, preamp/routing ni cambiar conexión. --mixer permite al
+operador iniciar sesión antes de emparejar IEM; envíos IEM aún pendientes.
+WS snapshots y binario latest FOH con timeout de backpressure; cliente no
+reproduce acciones al reconectar. Misma dist, manifest/icono/safe areas; sin SW
+ni caché de estado. Contexto seguro comprobado en navegador, HTTP LAN marcado
+como limitado. Pairing por código, QR/multirrol concurrente pendientes.
+Completada publicación latest core de medidores 1/2, IPC raw y binario WS,
+validación de paquete/sesión en TS y canvas entradas visible a máximo 30 FPS.
+GR/salidas/RTA visible y eventos discretos ordenados aún pendientes. Sim no
+acredita hardware. Safari/iOS, bloqueo/reanudación y TLS confiable pendientes
+de entorno real; no certificados autofirmados aceptados silenciosamente.
+Siguiente: Fase 6 y cierre de dependencias comprobables.
 
 ### Fase 4D — Show de solo lectura
 
