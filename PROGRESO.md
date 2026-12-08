@@ -48,6 +48,16 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 5 — QR sin credenciales
+
+Multicliente `21b864e`, push verificado. Setup web muestra QR de acceso al
+origen público y enlace accesible; el operador facilita aparte el código de
+un uso de su rol/bus. No hay secretos en QR/URL ni endpoint que los revele.
+Dependencia Rust qrcode 0.14.1 exacta, sin features por defecto, justificada
+para codificación estándar sin servicios externos ni implementación ad hoc.
+Manifest/safe areas presentes; instalación y Safari reales pendientes de
+HTTPS confiable y dispositivos. No se cachean comandos ni estado con SW.
+
 ### Cierre adicional Fase 5 — clientes simultáneos
 
 Descubrimiento F3 `778ca23`, push verificado. El operador puede añadir hasta

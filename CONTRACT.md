@@ -292,3 +292,11 @@ reciben proyecciones diferentes. Cinco códigos incorrectos bloquean nuevas
 altas hasta reiniciar el bridge; no revocan clientes ya autenticados. Las
 escrituras aceptadas se serializan en core, valores absolutos, último valor
 observado prevalece; no hay sincronización cliente→cliente ni replay.
+# QR de acceso
+
+`pairing_info` devuelve `{origin,width,modules:boolean[]}` sin autenticación,
+con comprobación de Host/Origin/versión. La matriz QR solo codifica el origen
+público del bridge; no devuelve invitaciones ni cookies. Setup web presenta
+QR y enlace equivalente accesible; el código de rol se introduce aparte.
+`qrcode=0.14.1` sin features por defecto se añade únicamente para codificación
+QR estándar, sin descargar servicios/imagenes ni añadir dominio a TypeScript.

@@ -81,6 +81,7 @@ export interface FxSlot {slot: number; algorithm: number | null; name: string; s
 export interface FxWrite {sessionId: string; slot: number; algorithm: number; index: number; raw: number}
 export interface CoreWrite {sessionId: string; target: Target; parameter: Parameter; value: Setting}
 export interface DiscoveredMixer {endpoint:string;name:string;model:string;firmware:string}
+export interface PairingInfo {origin:string;width:number;modules:boolean[]}
 export interface PresetFile {version: 1; presets: Record<string, Record<string, Setting>>; legacyRows: string[][]}
 export interface PreampResolution {physicalId: string; affectedChannels: number[]; routingRevision: number}
 export interface Confirmation {sessionId: string; routingRevision: number; physicalId: string; affectedChannels: number[]}
@@ -88,6 +89,7 @@ export interface RoutingCapability {firmware: string | null; preamp: PreampResol
 export type ApplyOutcome = "Observed" | "Pending" | "Unknown" | "Rejected";
 export interface DeskTransport {
   discover():Promise<DiscoveredMixer[]>;
+  pairingInfo():Promise<PairingInfo>;
   connect(mode: SessionMode, endpoint: string | null): Promise<void>;
   disconnect(): Promise<void>;
   snapshot(fresh?: boolean): Promise<CoreSnapshot | null>;

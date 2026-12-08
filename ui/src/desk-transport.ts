@@ -1,4 +1,4 @@
-import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite, PresetFile, DetailWrite, Target, ApplyPreset, ApplyResult, StateBatch, DiscoveredMixer } from "./types/contract";
+import type { CoreSnapshot, CoreWrite, DeskTransport, SessionMode, FxWrite, PresetFile, DetailWrite, Target, ApplyPreset, ApplyResult, StateBatch, DiscoveredMixer, PairingInfo } from "./types/contract";
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 declare global { interface Window { __TAURI__?: {core: {invoke: Invoke}} } }
 /** Local IPC or authenticated same-origin bridge; never direct UDP or TS simulation. */
@@ -41,6 +41,7 @@ export class PlatformTransport implements DeskTransport {
   events(sessionId: string,after: string): Promise<StateBatch> {return this.call("events",{sessionId,after});}
   async setRta(sessionId:string,active:boolean):Promise<void>{await this.call("set_rta",{sessionId,active});}
   async discover():Promise<DiscoveredMixer[]> {if (!window.__TAURI__) throw new Error("Descubrimiento solo desde la aplicación local");return this.call("discover");}
+  async pairingInfo():Promise<PairingInfo> {if (window.__TAURI__) throw new Error("QR disponible desde el bridge web");return this.call("pairing_info");}
   async meter(block: number): Promise<ArrayBuffer | null> {if (!window.__TAURI__) return this.meters.get(block) ?? null; try {return await this.call<ArrayBuffer>("read_meter",{block});} catch {return null;}}
   dispose(): void { this.closed = true; this.latest = null; this.socket?.close(); }
 }

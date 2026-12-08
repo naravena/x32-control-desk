@@ -134,6 +134,7 @@ pub fn router_with_session(config: Config, session: Option<Session>) -> Router {
     };
     Router::new()
         .route("/api/pair", post(pair))
+        .route("/api/pairing_info", post(pairing_info))
         .route("/api/connect", post(connect))
         .route("/api/disconnect", post(disconnect))
         .route("/api/snapshot", post(snapshot))
@@ -235,6 +236,29 @@ fn foh(role: Role) -> Result<(), StatusCode> {
 #[derive(Deserialize)]
 struct Pair {
     code: String,
+}
+#[derive(Serialize)]
+struct PairingInfo {
+    origin: String,
+    width: usize,
+    modules: Vec<bool>,
+}
+async fn pairing_info(State(shared): State<Shared>) -> Result<Json<PairingInfo>, StatusCode> {
+    let origin = &shared.config.origin;
+    if origin.len() > 512 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let code = qrcode::QrCode::new(origin.as_bytes()).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let width = code.width();
+    Ok(Json(PairingInfo {
+        origin: origin.clone(),
+        width,
+        modules: code
+            .into_colors()
+            .into_iter()
+            .map(|color| color == qrcode::Color::Dark)
+            .collect(),
+    }))
 }
 async fn pair(
     State(shared): State<Shared>,
@@ -596,6 +620,27 @@ mod tests {
             pairing_code: "temporary".into(),
             additional_pairings: vec![],
         });
+        let response = router
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/pairing_info")
+                    .header("host", "127.0.0.1:8080")
+                    .header("origin", "http://127.0.0.1:8080")
+                    .header("x-x32-contract-version", "1")
+                    .body(axum::body::Body::empty())
+                    .expect("fixture"),
+            )
+            .await
+            .expect("request");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 65536)
+            .await
+            .expect("QR response");
+        let text = std::str::from_utf8(&body).expect("UTF8");
+        assert!(!text.contains("temporary"));
+        assert!(!text.contains("pairing_code"));
         for origin in ["http://evil.test", "http://127.0.0.1:8080"] {
             let request = axum::http::Request::builder()
                 .method("POST")
