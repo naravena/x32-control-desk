@@ -307,3 +307,11 @@ cada 250 ms). Los clientes también caducan por secuencia, no por recepción
 WS: retransmitir el mismo buffer no lo convierte en actual. La vista limpia
 canvas y equivalentes accesibles como desconocidos una vez por caducidad.
 No modifica estado discreto, gestos, ni inicia/reproduce escrituras.
+# Binario IEM
+
+Core proyecta únicamente el bus autorizado: bloque 8 = un nivel de salida
+dBFS (unidad 1), bloque 9 = un GR de bus dB (unidad 2). Ambos tienen un f32 y
+36 bytes totales; retienen sesión/secuencia de origen. `meterBindings` cambia
+a esos bloques/índice 0. Bloque 1 sigue mostrando las 32 entradas de los envíos
+del músico, etiquetadas como entrada, no como medición post-envío. No recibe
+buffers de Main, matrices ni otros buses. No son bloques OSC adicionales.

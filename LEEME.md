@@ -9,7 +9,7 @@ paridad total ni validación física.
 | Plataforma | Disponible | Pendiente |
 |---|---|---|
 | Windows x64 | Tauri v2, Real manual/descubrimiento/DEMO Rust, mezcla/envíos/procesado/RTA/presets/FX conocidos/Monitor/Show lectura | instalación/firma, hardware, lector de pantalla y paridad avanzada |
-| Web/bridge Windows x64 | Axum autenticado, dist, WS/binario, envíos IEM por bus, FOH/IEM simultáneos y QR de acceso | TLS desplegado, medidores proyectados IEM y pruebas físicas |
+| Web/bridge Windows x64 | Axum autenticado, dist, WS/binario, envíos/medidores IEM por bus, FOH/IEM simultáneos y QR de acceso | TLS desplegado y pruebas físicas |
 | iOS/Safari | Misma web vía bridge accesible | dispositivo real, contexto seguro/PWA completa, suspensión |
 | Android arm64 | Proyecto generado, APK debug compilado/firmado para pruebas, permiso LAN Android 17 y guardas de suspensión | dispositivo sin PC, denegación/revocación de permiso, firma de producción |
 

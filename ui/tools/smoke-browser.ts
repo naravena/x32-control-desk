@@ -10,7 +10,7 @@ if (dirname(await realpath(scratch)) !== temporaryRoot) throw new Error("Directo
 const profile = join(scratch,"profile");await mkdir(profile);
 const reserve = Bun.serve({hostname:"127.0.0.1",port:0,fetch:()=>new Response()});const port = reserve.port;reserve.stop(true);
 const origin = `http://127.0.0.1:${port}`;
-const bridge = Bun.spawn([bridgePath,"--serve","--listen",`127.0.0.1:${port}`,"--origin",origin],{stdout:"pipe",stderr:"pipe",windowsHide:true});
+const bridge = Bun.spawn([bridgePath,"--serve","--listen",`127.0.0.1:${port}`,"--origin",origin,"--pair-iem","2"],{stdout:"pipe",stderr:"pipe",windowsHide:true});
 const browser = Bun.spawn([browserPath,"--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdout:"ignore",stderr:"ignore",windowsHide:true});
 async function until<T>(read:()=>Promise<T|undefined>, timeout = 10000): Promise<T> {const start = Date.now();while (Date.now()-start < timeout) {const result = await read();if (result !== undefined) return result;await Bun.sleep(50);}throw new Error("Timeout de comprobación de navegador");}
 let socket: WebSocket | undefined;
@@ -18,8 +18,9 @@ const pending = new Map<number,{resolve:(value:unknown)=>void;reject:(reason:Err
 const diagnostics:Record<string,number> = {};
 function send<T>(method: string, params: Record<string,unknown> = {},sessionId?:string): Promise<T> {return new Promise((resolve,reject)=>{const id = ++requestId;const timeout = setTimeout(()=>{pending.delete(id);reject(new Error(`Timeout CDP ${method}`));},10000);pending.set(id,{resolve:value=>{clearTimeout(timeout);resolve(value as T);},reject:reason=>{clearTimeout(timeout);reject(reason);}});socket?.send(JSON.stringify({id,method,params,...(sessionId ? {sessionId} : {})}));});}
 try {
-  const reader = bridge.stdout.getReader();const first = await reader.read();reader.releaseLock();
-  const code = new TextDecoder().decode(first.value).match(/[a-f0-9]{64}/)?.[0];if (!code) throw new Error("El bridge no proporcionó emparejamiento temporal");
+  const reader = bridge.stdout.getReader();let pairing = "";
+  while (!pairing.match(/IEM bus 2.*[a-f0-9]{64}/)) {const chunk = await reader.read();if (chunk.done || pairing.length>4096) throw new Error("Invitaciones incompletas");pairing += new TextDecoder().decode(chunk.value);}reader.releaseLock();
+  const code = pairing.match(/[a-f0-9]{64}/)?.[0],iemCode = pairing.match(/IEM bus 2.*: ([a-f0-9]{64})/)?.[1];if (!code || !iemCode) throw new Error("El bridge no proporcionó emparejamiento temporal");
   await until(async()=>{try {return (await fetch(origin)).ok ? true : undefined;} catch {return undefined;}});
   const debugging = await until(async()=>{try {const lines = (await readFile(join(profile,"DevToolsActivePort"),"utf8")).trim().split(/\r?\n/);return lines.length >= 2 ? lines : undefined;}catch{return undefined;}});
   socket = new WebSocket(`ws://127.0.0.1:${debugging[0]}${debugging[1]}`);
@@ -27,7 +28,7 @@ try {
   socket.addEventListener("message",event=>{const message = JSON.parse(String(event.data)) as {id?:number;result?:unknown;error?:{message:string};method?:string;params?:{response?:{opcode?:number;url?:string;status?:number}}};if (!message.id) {if (message.method === "Network.webSocketFrameReceived") {const key = `ws${message.params?.response?.opcode}`;diagnostics[key] = (diagnostics[key] ?? 0)+1;}if (message.method === "Network.responseReceived" && message.params?.response?.url?.includes("/api/events")) {const key = `events${message.params.response.status}`;diagnostics[key] = (diagnostics[key] ?? 0)+1;}return;}const request = pending.get(message.id);if (request) {pending.delete(message.id);if (message.error) request.reject(new Error(message.error.message));else request.resolve(message.result);}});
   const target = await send<{targetId:string}>("Target.createTarget",{url:origin});const attached = await send<{sessionId:string}>("Target.attachToTarget",{targetId:target.targetId,flatten:true});const session = attached.sessionId;
   await send("Network.enable",{},session);
-  const evaluate = async <T>(expression:string):Promise<T> => {const result = await send<{result:{value:T};exceptionDetails?:unknown}>("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},session);if (result.exceptionDetails) throw new Error("Error al evaluar la aplicación");return result.result.value;};
+  const evaluate = async <T>(expression:string,targetSession = session):Promise<T> => {const result = await send<{result:{value:T};exceptionDetails?:unknown}>("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},targetSession);if (result.exceptionDetails) throw new Error("Error al evaluar la aplicación");return result.result.value;};
   await until(async()=>await evaluate<boolean>("document.querySelector('[data-view=Configuración]')?.disabled === false") ? true : undefined);
   await evaluate("document.querySelector('[data-view=Configuración]').click()");
   await evaluate("[...document.querySelectorAll('button')].find(button=>button.textContent==='Mostrar QR de acceso al bridge').click()");
@@ -71,6 +72,18 @@ try {
   await until(async()=>await evaluate<boolean>("document.querySelector('.rta-dialog')===null") ? true : undefined);
   await evaluate("document.querySelector('[data-view=Procesado]').click();[...document.querySelectorAll('button')].find(button=>button.textContent==='Leer procesado').click()");
   await until(async()=>await evaluate<boolean>("[...document.querySelectorAll('#viewContent label')].some(label=>label.textContent.includes('banda 1')&&label.textContent.includes('Hz')&&label.querySelector('input')?.disabled===false)") ? true : undefined);
+  const context = await send<{browserContextId:string}>("Target.createBrowserContext");
+  const iemTarget = await send<{targetId:string}>("Target.createTarget",{url:origin,browserContextId:context.browserContextId});
+  const iemSession = (await send<{sessionId:string}>("Target.attachToTarget",{targetId:iemTarget.targetId,flatten:true})).sessionId;
+  await until(async()=>await evaluate<boolean>("document.querySelector('[data-view=Configuración]')?.disabled===false",iemSession) ? true : undefined);
+  await evaluate("document.querySelector('[data-view=Configuración]').click()",iemSession);
+  await evaluate(`document.querySelector('input[type=password]').value=${JSON.stringify(iemCode)};[...document.querySelectorAll('button')].find(button=>button.textContent==='Emparejar bridge').click()`,iemSession);
+  await until(async()=>await evaluate<boolean>("document.querySelector('input[type=password]')?.value===''",iemSession) ? true : undefined);
+  await evaluate("document.querySelector('[data-view=Mezclador]').click()",iemSession);
+  await until(async()=>await evaluate<boolean>("document.querySelector('.desk-toolbar select')?.value==='2'&&document.querySelectorAll('.desk-bank .desk-fader').length===32&&document.querySelector('.master-strip')===null",iemSession) ? true : undefined);
+  await evaluate("[...document.querySelectorAll('.desk-toolbar button')].find(button=>button.textContent==='Buses').click()",iemSession);
+  await until(async()=>await evaluate<boolean>("document.querySelectorAll('.desk-bank .desk-fader').length===1&&document.querySelector('.desk-bank meter')?.value>-120",iemSession) ? true : undefined);
+  await send("Target.disposeBrowserContext",{browserContextId:context.browserContextId});
   console.log(JSON.stringify({result:featuresOnly ? "QR sin secretos, RTA y unidades físicas comprobados en DEMO" : "DEMO, dos punteros, foco/scroll, Main, QR, RTA y procesado comprobados",emulation:results,screenshots:scratch}));
 } finally {
   console.log(JSON.stringify({diagnostics}));

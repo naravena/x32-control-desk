@@ -40,7 +40,7 @@ pub fn permits(role: Role, target: &Target, parameter: Parameter) -> bool {
     }
 }
 pub fn project(mut snapshot: Snapshot, role: Role) -> Snapshot {
-    if let Role::Iem(_) = role {
+    if let Role::Iem(bus) = role {
         snapshot
             .controls
             .retain(|c| permits(role, &c.target, c.parameter));
@@ -49,9 +49,7 @@ pub fn project(mut snapshot: Snapshot, role: Role) -> Snapshot {
         snapshot.highlighted_scene = None;
         snapshot.details = None;
         snapshot.rta_sources.clear();
-        snapshot
-            .meter_bindings
-            .retain(|binding| permits(role, &binding.target, Parameter::Fader));
+        snapshot.meter_bindings = x32_core::meters::iem_bindings(bus);
     }
     snapshot
 }
@@ -494,7 +492,7 @@ async fn stream(mut socket: WebSocket, shared: Shared, headers: HeaderMap) {
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     loop {
         tokio::select! {
-            _=tick.tick()=>{let Ok(role)=authenticate(&shared,&headers).await else{break};let session=shared.host.lock().await.session.clone();if matches!(role,Role::Foh) && let Some(session)=&session {let packets:Vec<_>=session.meters.borrow().values().cloned().collect();for packet in packets{if !matches!(tokio::time::timeout(Duration::from_secs(2),socket.send(Message::Binary(packet.into()))).await,Ok(Ok(()))){return;}}}let snapshot=session.as_ref().map(|s|project(s.snapshots.borrow().clone(),role));if let Some(snapshot)=snapshot{let Ok(text)=serde_json::to_string(&snapshot)else{break};if !matches!(tokio::time::timeout(Duration::from_secs(2),socket.send(Message::Text(text.into()))).await,Ok(Ok(()))){break;}}},
+            _=tick.tick()=>{let Ok(role)=authenticate(&shared,&headers).await else{break};let session=shared.host.lock().await.session.clone();if let Some(session)=&session {let packets:Vec<_>=match role {Role::Foh=>session.meters.borrow().values().cloned().collect(),Role::Iem(bus)=>x32_core::meters::iem_packets(bus,&session.meters.borrow()).unwrap_or_default()};for packet in packets{if !matches!(tokio::time::timeout(Duration::from_secs(2),socket.send(Message::Binary(packet.into()))).await,Ok(Ok(()))){return;}}}let snapshot=session.as_ref().map(|s|project(s.snapshots.borrow().clone(),role));if let Some(snapshot)=snapshot{let Ok(text)=serde_json::to_string(&snapshot)else{break};if !matches!(tokio::time::timeout(Duration::from_secs(2),socket.send(Message::Text(text.into()))).await,Ok(Ok(()))){break;}}},
             message=socket.recv()=>{match message{Some(Ok(Message::Ping(bytes)))=>{if socket.send(Message::Pong(bytes)).await.is_err(){break;}},Some(Ok(Message::Pong(_)))=>{},_=>break}}
         }
     }

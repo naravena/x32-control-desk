@@ -69,7 +69,8 @@ export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" |
 export type Setting = number | boolean | string;
 export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
 export interface CoreSnapshot {sessionId: string; revision: number; discreteCursor?:string; connected: boolean; writeSupported?:boolean; identity?:{name:string;model:string;firmware:string}|null; mode?: SessionMode; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null; details?: DetailView | null;meterBindings?:MeterBinding[];rtaSources?:{id:number;label:string}[]}
-export interface MeterBinding {target:Target;block:number;index:number;kind:"level"|"gate"|"comp";label:string}
+export type MeterBlockId = 1|2|3|4|5|6|7|8|9;
+export interface MeterBinding {target:Target;block:MeterBlockId;index:number;kind:"level"|"gate"|"comp";label:string}
 export type DiscreteChange = {kind:"control";control:Control}|{kind:"details";view:DetailView}|{kind:"fx";slots:FxSlot[]};
 export interface StateBatch {snapshot:CoreSnapshot;sessionId:string;cursor:string;resync:boolean;events:{sequence:string;change:DiscreteChange}[]}
 export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean";minimum:number;maximum:number;unit:string;observed:Setting|null;physical?:{value:number|null;minimum:number;maximum:number;unit:string}|null}[]}

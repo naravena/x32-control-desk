@@ -64,6 +64,72 @@ pub fn bindings() -> Vec<Binding> {
     }
     result
 }
+pub fn iem_bindings(bus: u8) -> Vec<Binding> {
+    use crate::state::Target;
+    if !(1..=16).contains(&bus) {
+        return vec![];
+    }
+    bindings()
+        .into_iter()
+        .filter_map(|mut binding| match binding.target {
+            Target::Send {
+                bus: destination, ..
+            } if destination == bus => Some(binding),
+            Target::Bus { index } if index == bus => {
+                binding.block = if binding.kind == "level" { 8 } else { 9 };
+                binding.index = 0;
+                Some(binding)
+            }
+            _ => None,
+        })
+        .collect()
+}
+/// Core-only projection: one bus output/GR; never send the other outputs to IEM.
+pub fn iem_packets(
+    bus: u8,
+    buffers: &std::collections::BTreeMap<u16, Vec<u8>>,
+) -> Result<Vec<Vec<u8>>, Error> {
+    if !(1..=16).contains(&bus) {
+        return Err(Error::Range);
+    }
+    let mut result = vec![];
+    // All 32 input levels correspond to the 32 sends in this musician's bus.
+    if let Some(inputs) = buffers.get(&1) {
+        result.push(inputs.clone());
+    }
+    for (source, destination, unit) in [(7, 8, 1), (5, 9, 2)] {
+        let Some(bytes) = buffers.get(&source) else {
+            continue;
+        };
+        if bytes.len() != 128 || bytes.get(..4) != Some(b"X32M") {
+            return Err(Error::Packet);
+        }
+        let sequence = u32::from_le_bytes(
+            bytes
+                .get(12..16)
+                .ok_or(Error::Packet)?
+                .try_into()
+                .map_err(|_| Error::Packet)?,
+        );
+        let session = u64::from_le_bytes(
+            bytes
+                .get(16..24)
+                .ok_or(Error::Packet)?
+                .try_into()
+                .map_err(|_| Error::Packet)?,
+        );
+        let offset = 32 + (usize::from(bus) - 1) * 4;
+        let sample = f32::from_le_bytes(
+            bytes
+                .get(offset..offset + 4)
+                .ok_or(Error::Packet)?
+                .try_into()
+                .map_err(|_| Error::Packet)?,
+        );
+        result.push(packet(destination, sequence, session, unit, &[sample])?);
+    }
+    Ok(result)
+}
 pub fn blocks(
     osc_block: u16,
     blob: &[u8],

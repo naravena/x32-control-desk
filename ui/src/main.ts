@@ -34,6 +34,8 @@ function render(): void {
   sceneSignature = JSON.stringify(store.current?.scenes);
   if (heading) heading.textContent = view;
   if (view === "Mezclador") {
+    const available = store.current?.controls ?? [];
+    if (layer === "channel" && !available.some(control=>control.target.kind === "channel") && available.some(control=>control.target.kind === "send")) layer = "send";
     const toolbar = document.createElement("div"); toolbar.className = "desk-toolbar";
     const rta = button("RTA",()=>openRta(transport,()=>store.current,failed));rta.disabled = !store.current?.connected || !store.current.rtaSources?.length;toolbar.append(rta);
     for (const [kind,label] of [["channel","Entradas"],["aux","Aux"],["fxReturn","Retornos FX"],["bus","Buses"],["dca","DCA"],["matrix","Matrices"],["muteGroup","Mute groups"],["send","Envíos en fader"]]) toolbar.append(button(label ?? "", () => {layer = kind ?? "channel"; render();}));
@@ -43,7 +45,7 @@ function render(): void {
     const controls = store.current?.controls ?? []; const unique = new Map(controls.map(c => [key(c.target), c.target]));
     for (const [id,target] of unique) if ((target.kind === layer && (target.kind !== "send" || target.bus === sendBus)) || target.kind === "main") {const tile = strip(target, write, failed); views.set(id, tile); (target.kind === "main" ? main : bank).append(tile.element);}
     if (!unique.size) {const message = document.createElement("p"); message.className = "phase-notice"; message.textContent = "Sin sesión. Abre Configuración y conecta una mesa o inicia DEMO mediante core Rust."; bank.append(message);}
-    consoleArea.append(bank, main); content.append(toolbar, consoleArea); update(); return;
+    consoleArea.append(bank);if (controls.some(control=>control.target.kind === "main")) consoleArea.append(main); content.append(toolbar, consoleArea); update(); return;
   }
   const panel = document.createElement("section"); panel.className = "phase-notice"; content.append(panel);
   if (view === "Procesado") {

@@ -109,3 +109,40 @@ fn output_aliases_keep_stereo_normalization_in_core() {
                 && binding.index == 22)
     );
 }
+#[test]
+fn iem_binary_projection_never_contains_other_bus_samples() {
+    let levels: Vec<f32> = (0..24).map(|index| index as f32 - 50.0).collect();
+    let reduction: Vec<f32> = (0..24).map(|index| index as f32).collect();
+    let buffers = std::collections::BTreeMap::from([
+        (
+            7,
+            x32_core::meters::packet(7, 12, 42, 1, &levels).expect("fixture"),
+        ),
+        (
+            5,
+            x32_core::meters::packet(5, 13, 42, 2, &reduction).expect("fixture"),
+        ),
+    ]);
+    let result = x32_core::meters::iem_packets(2, &buffers).expect("projection");
+    assert_eq!(result.len(), 2);
+    assert_eq!(result[0].len(), 36);
+    assert_eq!(result[1].len(), 36);
+    assert_eq!(
+        f32::from_le_bytes(result[0][32..36].try_into().expect("sample")),
+        -49.0
+    );
+    assert_eq!(
+        f32::from_le_bytes(result[1][32..36].try_into().expect("sample")),
+        1.0
+    );
+    assert!(x32_core::meters::iem_packets(0, &buffers).is_err());
+    assert!(
+        x32_core::meters::iem_bindings(2)
+            .iter()
+            .all(|binding| matches!(
+                binding.target,
+                x32_core::state::Target::Bus { index: 2 }
+                    | x32_core::state::Target::Send { bus: 2, .. }
+            ))
+    );
+}

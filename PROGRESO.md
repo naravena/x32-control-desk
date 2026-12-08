@@ -48,6 +48,18 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 5 — medidores IEM aislados
+
+Caducidad `d7e0007` y bootstrap CI `d7c1199`, ambos con push verificado.
+Core proyecta nivel/GR de un único bus a bloques binarios propios 8/9 de una
+muestra. WS IEM recibe solo esos buffers y niveles de las entradas de sus
+envíos, nunca salidas Main/matrices/otros buses. Metadatos asignados por core,
+sin índices de mesa en TS. Prueba usa valores diferentes en cada bus para
+detectar filtraciones. No se acredita como medición física.
+QA Edge con contextos/cookies independientes FOH e IEM: invitación del bus 2,
+32 envíos del músico por defecto, sin espacio/controles Main y un único bus
+con nivel binario visible. QR/RTA/unidades físicas también pasan en ese recorrido.
+
 ### Corrección Fase 6 — bootstrap Android en CI
 
 El job Android de `48190731285` falló antes de compilar: setup-android@v3
