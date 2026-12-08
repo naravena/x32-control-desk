@@ -48,6 +48,15 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Corrección Fase 6 — bootstrap Android en CI
+
+El job Android de `48190731285` falló antes de compilar: setup-android@v3
+intenta instalar el paquete retirado `tools` por defecto. Log autenticado
+confirma «Failed to find package 'tools'». Se fija CLI 15859902 y se limita
+bootstrap a platform-tools; SDK/NDK explícitos permanecen. No se suprime una
+puerta ni se presenta el APK local como CI correcto. Medidores corregidos en
+la entrega anterior; siguiente acción verificar el nuevo job y sus artefactos.
+
 ### Corrección Fase 5 — buffers sin mediciones recientes
 
 APK/CI F6 `b6080ba`, push verificado; nuevo job Android en ejecución. Detectado
