@@ -36,6 +36,7 @@ impl Default for Emulator {
                 for (path, property) in details.queries().into_iter().zip(details.view.properties) {
                     values.entry(path).or_insert(match property.kind {
                         Kind::Number => Value::Float(0.5),
+                        Kind::Text => Value::Text("DEMO".into()),
                         _ => Value::Int(0),
                     });
                 }

@@ -57,6 +57,7 @@ export interface TransportError {
   code: "versionMismatch" | "staleSession" | "unavailable" | "invalidRequest" | "permissionDenied";
   message: string;
 }
+export type HostError = Pick<TransportError,"code"|"message">;
 export type TransportEvent = Snapshot | Delta | TransportError;
 export interface X32Transport {
   request(command: Command): Promise<Snapshot | TransportError>;
@@ -73,7 +74,7 @@ export type MeterBlockId = 1|2|3|4|5|6|7|8|9;
 export interface MeterBinding {target:Target;block:MeterBlockId;index:number;kind:"level"|"gate"|"comp";label:string}
 export type DiscreteChange = {kind:"control";control:Control}|{kind:"details";view:DetailView}|{kind:"fx";slots:FxSlot[]};
 export interface StateBatch {snapshot:CoreSnapshot;sessionId:string;cursor:string;resync:boolean;events:{sequence:string;change:DiscreteChange}[]}
-export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean";minimum:number;maximum:number;unit:string;observed:Setting|null;physical?:{value:number|null;minimum:number;maximum:number;unit:string}|null}[]}
+export interface DetailView {target: Target; properties: {key:string;label:string;kind:"number"|"integer"|"boolean"|"text";minimum:number;maximum:number;unit:string;observed:Setting|null;physical?:{value:number|null;minimum:number;maximum:number;unit:string}|null}[]}
 export interface DetailWrite {sessionId:string;target:Target;key:string;value:Setting;physical?:boolean}
 export interface ApplyPreset {sessionId:string;target:Target;confirmed:boolean;values:Record<string,Setting>}
 export interface ApplyResult {total:number;sent:number;outcome:ApplyOutcome;message:string}

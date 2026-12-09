@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#202020">
-  <meta name="description" content="Base de migración v2. Sin conexión ni controles de mezcla activos.">
-  <title>X32 Control Desk — Base v2</title>
+  <meta name="description" content="Control X32 con estado observado y DEMO aislada. Requiere aplicación nativa o bridge accesible.">
+  <title>X32 Control Desk</title>
   <link rel="manifest" href="./public/manifest.webmanifest">
   <link rel="stylesheet" href="./src/x32.css">
   <link rel="stylesheet" href="./src/shell.css"><script type="module" src="./src/main.ts"></script>
@@ -66,7 +66,7 @@
         <section class="view-content" id="viewContent"><div class="phase-notice"><h2>Base de migración v2</h2><p>Sin conexión. No se envían órdenes ni se simula una mesa.</p><p>Las tiras, Main y el procesado se migrarán en la Fase 2. La aplicación egui sigue disponible mediante el iniciador habitual.</p></div></section>
       </main>
     </div>
-    <footer class="statusbar"><div><i class="status-light"></i><b id="footerStatus">SIN CONEXIÓN</b><span class="divider"></span>X32 Rack<span class="divider"></span>Reloj desconocido</div><div><i class="warning-light"></i>Medidores y RTA no disponibles<span class="divider"></span>Firmware desconocido</div></footer>
+    <footer class="statusbar"><div><i class="status-light"></i><b id="footerStatus">SIN CONEXIÓN</b><span class="divider"></span><span id="footerModel">Modelo desconocido</span><span class="divider"></span>Reloj desconocido</div><div><i class="warning-light"></i><span id="footerMeters">Medición desconocida</span><span class="divider"></span><span id="footerFirmware">Firmware desconocido</span></div></footer>
   </div>
   <dialog id="confirmDialog" class="confirm-dialog">
     <form method="dialog"><span class="confirm-mark">!</span><h2 id="confirmTitle">Confirmar acción</h2><p id="confirmText"></p><div class="dialog-actions"><button disabled class="button quiet" value="cancel">Cancelar</button><button disabled class="button primary" id="confirmAction" value="confirm">Confirmar</button></div></form>

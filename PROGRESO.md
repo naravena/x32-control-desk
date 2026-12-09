@@ -48,6 +48,20 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 3 — errores IPC tipados
+
+Gestos/extremos F2 `ee38fe3`, push verificado. Errores nativos dejan de perder
+categoría al convertirse en strings; core aporta Info/code y UI conserva
+sesión/requestId/versión. Prueba IPC real del mock exige staleSession, no solo
+un rechazo genérico. HTTP sin diagnóstico conserva unavailable; no inventa
+motivos ni permisos por texto. Generación de requestId compatible con HTTP LAN.
+Corregida aplicación de identidad opcional de presets: config.name/color se
+leen/validan con los demás campos. Importar TSV ya no activa el bypass de banda
+sin respaldo; sus columnas se conservan exactas en legacyRows. JSON anteriores
+no se reescriben y sus claves desconocidas se rechazan antes de escribir; para
+usarlas hay que revisarlas o reimportar el TSV conservado. Sim verifica
+prevalidación, confirmación y aplicación de umbral/nombre/color juntos.
+
 ### Cierre adicional Fase 2 — doble toque y extremos
 
 IEM binario `87b3c6d`, push verificado. Doble toque táctil a 0 dB explícito,

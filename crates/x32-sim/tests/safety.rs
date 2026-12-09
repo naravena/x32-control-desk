@@ -139,7 +139,7 @@ async fn selected_processing_reads_without_defaults_and_rejects_old_target()
             if snapshots.borrow().details.as_ref().is_some_and(|view| {
                 view.properties
                     .iter()
-                    .any(|property| property.key == "gate.thr" && property.observed.is_some())
+                    .all(|property| property.observed.is_some())
             }) {
                 break;
             }
@@ -155,7 +155,11 @@ async fn selected_processing_reads_without_defaults_and_rejects_old_target()
         value: Setting::Number(0.7),
         physical: false,
     };
-    let values = std::collections::BTreeMap::from([("gate.thr".to_owned(), Setting::Number(0.7))]);
+    let values = std::collections::BTreeMap::from([
+        ("gate.thr".to_owned(), Setting::Number(0.7)),
+        ("config.name".into(), Setting::Text("Voz preset".into())),
+        ("config.color".into(), Setting::Number(4.0)),
+    ]);
     let request = x32_core::presets::ApplyPreset {
         session_id: id.clone(),
         target: Target::Channel { index: 1 },
@@ -176,7 +180,7 @@ async fn selected_processing_reads_without_defaults_and_rejects_old_target()
             ..request
         })
         .await?;
-    assert_eq!(result.sent, 1);
+    assert_eq!(result.sent, 3);
     assert_eq!(result.outcome, x32_core::safety::ApplyOutcome::Pending);
     session.write_detail(write.clone()).await?;
     session

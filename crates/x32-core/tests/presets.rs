@@ -16,6 +16,8 @@ fn legacy_rows_remain_lossless_and_generations_never_overwrite()
     assert_eq!(file.legacy_rows.len(), 3);
     assert_eq!(file.presets.len(), 2);
     assert!(file.presets.contains_key("Voz (2)"));
+    assert!(!file.presets["Voz"].contains_key("eq.1.on"));
+    assert_eq!(file.legacy_rows[0].len(), 24);
     let first = presets::save_generation(&directory, &file)?;
     let before = std::fs::read(&first)?;
     file.presets

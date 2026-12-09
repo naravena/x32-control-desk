@@ -1,5 +1,6 @@
 use tauri::Manager;
 use tokio::sync::Mutex;
+use x32_core::errors::Info;
 use x32_core::{
     presets::PresetFile,
     session::{Session, Snapshot, Write},
@@ -26,7 +27,7 @@ impl Drop for Host {
     }
 }
 #[tauri::command]
-async fn discover() -> Result<Vec<x32_core::discovery::Mixer>, String> {
+async fn discover() -> Result<Vec<x32_core::discovery::Mixer>, Info> {
     let (_cancel, cancelled) = tokio::sync::watch::channel(false);
     x32_core::discovery::discover(
         std::net::SocketAddr::from(([255, 255, 255, 255], 10023)),
@@ -34,21 +35,21 @@ async fn discover() -> Result<Vec<x32_core::discovery::Mixer>, String> {
         cancelled,
     )
     .await
-    .map_err(|error| error.to_string())
+    .map_err(Info::from)
 }
 #[tauri::command]
 async fn connect(
     mode: String,
     endpoint: Option<String>,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<(), String> {
+) -> Result<(), Info> {
     let mut host = state.lock().await;
     host.close();
     let address = match mode.as_str() {
         "demo" => {
             let demo = Simulator::start(Faults::default())
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(Info::from)?;
             let address = demo.address;
             host.demo = Some(demo);
             address
@@ -65,23 +66,20 @@ async fn connect(
         } else {
             Session::connect(address).await
         }
-        .map_err(|e| e.to_string())?,
+        .map_err(Info::from)?,
     );
     Ok(())
 }
 #[tauri::command]
-async fn read_show(session_id: String, state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
+async fn read_show(session_id: String, state: tauri::State<'_, Mutex<Host>>) -> Result<(), Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
-    session
-        .read_show(session_id)
-        .await
-        .map_err(|e| e.to_string())
+    session.read_show(session_id).await.map_err(Info::from)
 }
 #[tauri::command]
 async fn read_meter(
     block: u16,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<tauri::ipc::Response, String> {
+) -> Result<tauri::ipc::Response, Info> {
     let host = state.lock().await;
     let session = host.session.as_ref().ok_or("Sin sesión")?;
     let bytes = session
@@ -97,41 +95,35 @@ async fn read_details(
     session_id: String,
     target: x32_core::state::Target,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<(), String> {
+) -> Result<(), Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
     session
         .read_details(session_id, target)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(Info::from)
 }
 #[tauri::command]
 async fn write_detail(
     command: x32_core::details::DetailWrite,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<(), String> {
+) -> Result<(), Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
-    session
-        .write_detail(command)
-        .await
-        .map_err(|e| e.to_string())
+    session.write_detail(command).await.map_err(Info::from)
 }
 #[tauri::command]
 async fn apply_preset(
     request: x32_core::presets::ApplyPreset,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<x32_core::presets::ApplyResult, String> {
+) -> Result<x32_core::presets::ApplyResult, Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
-    session
-        .apply_preset(request)
-        .await
-        .map_err(|e| e.to_string())
+    session.apply_preset(request).await.map_err(Info::from)
 }
 #[tauri::command]
 async fn events(
     session_id: String,
     after: String,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<x32_core::events::StateBatch, String> {
+) -> Result<x32_core::events::StateBatch, Info> {
     state
         .lock()
         .await
@@ -139,14 +131,14 @@ async fn events(
         .as_ref()
         .ok_or("Sin sesión")?
         .state_since(&session_id, &after)
-        .map_err(|e| e.to_string())
+        .map_err(Info::from)
 }
 #[tauri::command]
 async fn set_rta(
     session_id: String,
     active: bool,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<(), String> {
+) -> Result<(), Info> {
     state
         .lock()
         .await
@@ -154,15 +146,15 @@ async fn set_rta(
         .as_ref()
         .ok_or("Sin sesión")?
         .set_rta(&session_id, active)
-        .map_err(|e| e.to_string())
+        .map_err(Info::from)
 }
 #[tauri::command]
-async fn disconnect(state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
+async fn disconnect(state: tauri::State<'_, Mutex<Host>>) -> Result<(), Info> {
     state.lock().await.close();
     Ok(())
 }
 #[tauri::command]
-async fn snapshot(state: tauri::State<'_, Mutex<Host>>) -> Result<Option<Snapshot>, String> {
+async fn snapshot(state: tauri::State<'_, Mutex<Host>>) -> Result<Option<Snapshot>, Info> {
     Ok(state
         .lock()
         .await
@@ -171,33 +163,39 @@ async fn snapshot(state: tauri::State<'_, Mutex<Host>>) -> Result<Option<Snapsho
         .map(|session| session.snapshots.borrow().clone()))
 }
 #[tauri::command]
-async fn write(command: Write, state: tauri::State<'_, Mutex<Host>>) -> Result<(), String> {
+async fn write(command: Write, state: tauri::State<'_, Mutex<Host>>) -> Result<(), Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
-    session.write(command).await.map_err(|e| e.to_string())
+    session.write(command).await.map_err(Info::from)
 }
 #[tauri::command]
 async fn write_fx(
     command: x32_core::fx::FxWrite,
     state: tauri::State<'_, Mutex<Host>>,
-) -> Result<(), String> {
+) -> Result<(), Info> {
     let session = state.lock().await.session.clone().ok_or("Sin sesión")?;
-    session.write_fx(command).await.map_err(|e| e.to_string())
+    session.write_fx(command).await.map_err(Info::from)
 }
 #[tauri::command]
-fn read_presets(app: tauri::AppHandle) -> Result<PresetFile, String> {
-    let path = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    x32_core::presets::load_latest(&path).map_err(|e| e.to_string())
+fn read_presets(app: tauri::AppHandle) -> Result<PresetFile, Info> {
+    let path = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| Info::unavailable(error.to_string()))?;
+    x32_core::presets::load_latest(&path).map_err(Info::from)
 }
 #[tauri::command]
-fn save_presets(app: tauri::AppHandle, file: PresetFile) -> Result<(), String> {
-    let path = app.path().app_data_dir().map_err(|e| e.to_string())?;
+fn save_presets(app: tauri::AppHandle, file: PresetFile) -> Result<(), Info> {
+    let path = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| Info::unavailable(error.to_string()))?;
     x32_core::presets::save_generation(&path, &file)
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(Info::from)
 }
 #[tauri::command]
-fn import_presets(text: String) -> Result<PresetFile, String> {
-    x32_core::presets::from_tsv(&text).map_err(|e| e.to_string())
+fn import_presets(text: String) -> Result<PresetFile, Info> {
+    x32_core::presets::from_tsv(&text).map_err(Info::from)
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -235,7 +233,9 @@ pub fn run() {
         })
         .invoke_handler(move |invoke| {
             if !valid_version(invoke.message.payload()) {
-                invoke.resolver.reject("Versión de contrato incompatible");
+                invoke
+                    .resolver
+                    .reject(Info::from(x32_core::state::Error::Version));
                 return true;
             }
             handler(invoke)
@@ -264,7 +264,9 @@ mod tests {
             .manage(Mutex::new(Host::default()))
             .invoke_handler(move |invoke| {
                 if !valid_version(invoke.message.payload()) {
-                    invoke.resolver.reject("Versión de contrato incompatible");
+                    invoke
+                        .resolver
+                        .reject(Info::from(x32_core::state::Error::Version));
                     return true;
                 }
                 handler(invoke)
@@ -338,7 +340,16 @@ mod tests {
         assert!(
             matches!(response,tauri::ipc::InvokeResponseBody::Raw(bytes) if bytes.starts_with(b"X32M")&&bytes.len()==160)
         );
-        assert!(get_ipc_response(&window,request("write",serde_json::json!({"command":{"sessionId":"stale","target":{"kind":"channel","index":1},"parameter":"fader","value":0}}))).is_err());
+        let rejected = get_ipc_response(
+            &window,
+            request(
+                "write",
+                serde_json::json!({"command":{"sessionId":"stale","target":{"kind":"channel","index":1},"parameter":"fader","value":0}}),
+            ),
+        );
+        assert!(
+            matches!(rejected,Err(value) if value.get("code").and_then(serde_json::Value::as_str)==Some("staleSession"))
+        );
         assert!(get_ipc_response(&window, request("disconnect", serde_json::json!({}))).is_ok());
         let response = get_ipc_response(&window, request("snapshot", serde_json::json!({})))
             .expect("snapshot")

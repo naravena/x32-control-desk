@@ -3,6 +3,7 @@ pub mod codec;
 pub mod details;
 pub mod discovery;
 pub mod emulator;
+pub mod errors;
 pub mod events;
 pub mod fx;
 pub mod meters;

@@ -112,7 +112,6 @@ fn convert_rows(file: &mut PresetFile) -> Result<(), Error> {
         ]);
         for band in 1..=4 {
             for (offset, suffix, max) in [
-                (0, "on", 1.0),
                 (1, "type", 5.0),
                 (2, "f", 1.0),
                 (3, "g", 1.0),

@@ -11,6 +11,7 @@ pub enum Kind {
     Number,
     Integer,
     Boolean,
+    Text,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Property {
@@ -96,6 +97,7 @@ fn label(key: &str) -> String {
         "dyn" => "Dinámica",
         "grp" => "Grupos",
         "mix" => "Mezcla",
+        "config" => "Identidad",
         _ => "Parámetro",
     };
     let suffix = key.rsplit('.').next().unwrap_or("");
@@ -124,6 +126,8 @@ fn label(key: &str) -> String {
         "mgain" => "Compensación",
         "mix" => "Mezcla",
         "auto" => "Automático",
+        "name" => "Nombre",
+        "color" => "Color",
         _ => "Índice",
     };
     let band = key
@@ -156,6 +160,13 @@ impl Details {
                     index as usize,
                     &ChannelProcessing::new(),
                 ));
+                result.extend([
+                    (
+                        format!("{base}/config/name"),
+                        OscValue::String(String::new()),
+                    ),
+                    (format!("{base}/config/color"), OscValue::Int(0)),
+                ]);
                 result
             }
             Target::Bus { .. } => {
@@ -208,6 +219,8 @@ impl Details {
                                 11.0
                             } else if path.ends_with("/type") {
                                 5.0
+                            } else if path.ends_with("/config/color") {
+                                15.0
                             } else {
                                 1.0
                             },
@@ -215,6 +228,7 @@ impl Details {
                         )
                     }
                 }
+                OscValue::String(_) => (Kind::Text, 12.0, "texto, máximo 12 caracteres"),
                 _ => continue,
             };
             properties.push(Property {
@@ -243,6 +257,11 @@ impl Details {
         };
         let property = &mut self.view.properties[index];
         let value = match (&property.kind, message.values.as_slice()) {
+            (Kind::Text, [Value::Text(value)])
+                if value.chars().count() <= 12 && !value.chars().any(char::is_control) =>
+            {
+                Setting::Text(value.clone())
+            }
             (Kind::Boolean, [Value::Int(v)]) if *v == 0 || *v == 1 => Setting::Bool(*v == 1),
             (Kind::Integer, [Value::Int(v)])
                 if *v as f32 >= property.minimum && *v as f32 <= property.maximum =>
@@ -293,6 +312,11 @@ impl Details {
             &write.value
         };
         let value = match (property.kind, input) {
+            (Kind::Text, Setting::Text(value))
+                if value.chars().count() <= 12 && !value.chars().any(char::is_control) =>
+            {
+                Value::Text(value.clone())
+            }
             (Kind::Boolean, Setting::Bool(v)) => Value::Int(i32::from(*v)),
             (Kind::Number | Kind::Integer, Setting::Number(v))
                 if v.is_finite() && *v >= property.minimum && *v <= property.maximum =>

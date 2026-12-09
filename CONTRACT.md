@@ -315,3 +315,24 @@ dBFS (unidad 1), bloque 9 = un GR de bus dB (unidad 2). Ambos tienen un f32 y
 a esos bloques/índice 0. Bloque 1 sigue mostrando las 32 entradas de los envíos
 del músico, etiquetadas como entrada, no como medición post-envío. No recibe
 buffers de Main, matrices ni otros buses. No son bloques OSC adicionales.
+# Errores de IPC y correlación
+
+Tauri devuelve errores serializados `{code,message}` (`HostError`) con categorías
+de core: versionMismatch/staleSession/unavailable/invalidRequest/permissionDenied.
+El transporte añade requestId aleatorio de 128 bits, sesión solicitada y versión
+al `TransportError` de presentación, encapsulado en `TransportFailure`. No infiere
+permisos por mensajes. HTTP normaliza denegación 401/403 e inválido 400; conflictos
+sin diagnóstico adicional permanecen unavailable, sin inventar un motivo.
+Los invoke reciben requestId y HTTP lo envía en X-X32-Request-Id; no es credencial.
+No usa randomUUID que exige contexto seguro: getRandomValues conserva HTTP LAN.
+Una respuesta de error no produce retry ni replay de la orden.
+HTTP tiene plazo de 3 s para respuesta/cuerpo; cambiar conexión o dispose aborta
+peticiones locales. Abortar no deshace una orden ya aceptada: resultado puede
+ser desconocido y requiere observar, nunca reenviar automáticamente.
+
+El catálogo de procesado de canal incluye config.name (`kind:text`, máximo
+12 caracteres sin controles) y config.color (entero 0–15). Se leen antes de
+editar/aplicar; presets opcionales de identidad se prevalidan junto al resto.
+TSV mantiene todas las columnas originales en legacyRows; bypass de banda
+no acreditado no se convierte en clave activa al importar de nuevo. JSON
+antiguo con claves no admitidas se rechaza antes del primer envío, sin borrarlo.
