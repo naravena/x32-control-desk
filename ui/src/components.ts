@@ -49,7 +49,7 @@ export function strip(target: Target, write: (command: Omit<CoreWrite, "sessionI
     const observed = controls.find(c => c.parameter === "fader");
     fader.disabled = !connected || typeof observed?.observed !== "number";
     if (fader.disabled && active === null) value.textContent = "—";
-    if (active === null && typeof observed?.observed === "number") {fader.value = String(observed.observed); value.textContent = `${observed.observed.toFixed(1)} dB${observed.pending !== null ? " · pendiente" : ""}`;}
+    if (active === null && typeof observed?.observed === "number") {fader.value = String(observed.observed); value.textContent = `${observed.observed.toFixed(1)} dB${observed.pending !== null ? " · pendiente" : observed.outcome === "Unknown" ? " · resultado desconocido" : ""}`;}
     const title = controls.find(c => c.parameter === "name")?.observed; name.textContent = target.kind === "main" ? "MAIN LR" : typeof title === "string" && title ? title : label;
     for (const [button, parameter] of [[mute,"mute"],[solo,"solo"]] as const) {const current = controls.find(c => c.parameter === parameter); button.disabled = !connected || typeof current?.observed !== "boolean"; button.setAttribute("aria-pressed", String(current?.observed === true));}
     if (!connected) {cancel();canvas.getContext("2d")?.clearRect(0,0,100,12);grCanvas.getContext("2d")?.clearRect(0,0,100,6);gate = null;comp = null;grText.textContent = "GR: —";meter.value = -120;meter.setAttribute("aria-label",`Medidor ${label}, desconocido`);value.textContent = "—";}

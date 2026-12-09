@@ -336,3 +336,12 @@ editar/aplicar; presets opcionales de identidad se prevalidan junto al resto.
 TSV mantiene todas las columnas originales en legacyRows; bypass de banda
 no acreditado no se convierte en clave activa al importar de nuevo. JSON
 antiguo con claves no admitidas se rechaza antes del primer envío, sin borrarlo.
+# Fin de pendientes sin eco
+
+Control incorpora `outcome: Observed|Pending|Unknown|Rejected` (compatible con
+el tipo existente ApplyOutcome). Tras 3 s sin eco coincidente, core retira el
+pendiente y publica Unknown por el log ordenado; conserva el último observado,
+no lo sustituye por el solicitado ni retransmite. Nueva observación real del
+mismo control actualiza su estado; reconexión sigue descartando toda época.
+UI distingue resultado desconocido de valor pendiente. Es recepción de estado,
+no confirmación transaccional de entrega UDP ni verificación física por DEMO.

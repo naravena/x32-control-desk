@@ -48,6 +48,14 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Corrección Fase 1 — pendientes sin eco
+
+IPC/presets `e7e2cfb`, push verificado. Un eco no coincidente podía dejar un
+control pendiente indefinidamente (p. ej. cuantización/pérdida). Ahora caduca
+en 3 s a resultado Unknown y conserva observado; publica el cambio ordenado,
+sin reenvío. Test comprueba que mute solicitado no reemplaza el observado y
+que el siguiente barrido no genera acciones/eventos duplicados.
+
 ### Cierre adicional Fase 3 — errores IPC tipados
 
 Gestos/extremos F2 `ee38fe3`, push verificado. Errores nativos dejan de perder

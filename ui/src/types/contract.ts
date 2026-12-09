@@ -68,7 +68,7 @@ export interface X32Transport {
 export type Target = {kind: "channel" | "aux" | "fxReturn" | "bus" | "dca" | "matrix" | "muteGroup"; index: number} | {kind:"send";index:number;bus:number} | {kind: "main" | "mono" | "monitor" | "talkA" | "talkB" | "analyzer"};
 export type Parameter = "fader" | "mute" | "solo" | "name" | "color" | "level" | "dim" | "mono" | "latch" | "pan" | "source";
 export type Setting = number | boolean | string;
-export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null}
+export interface Control {target: Target; parameter: Parameter; observed: Setting | null; pending: Setting | null;outcome?:ApplyOutcome}
 export interface CoreSnapshot {sessionId: string; revision: number; discreteCursor?:string; connected: boolean; writeSupported?:boolean; identity?:{name:string;model:string;firmware:string}|null; mode?: SessionMode; controls: Control[]; fx?: FxSlot[]; scenes?: SceneInfo[]; highlightedScene?: number | null; details?: DetailView | null;meterBindings?:MeterBinding[];rtaSources?:{id:number;label:string}[]}
 export type MeterBlockId = 1|2|3|4|5|6|7|8|9;
 export interface MeterBinding {target:Target;block:MeterBlockId;index:number;kind:"level"|"gate"|"comp";label:string}

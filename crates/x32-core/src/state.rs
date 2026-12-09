@@ -70,6 +70,7 @@ pub struct Control {
     pub parameter: Parameter,
     pub observed: Option<Setting>,
     pub pending: Option<Setting>,
+    pub outcome: crate::safety::ApplyOutcome,
 }
 pub fn prefix(target: &Target) -> Result<String, Error> {
     if let Target::Send { index, bus } = target {
@@ -281,6 +282,7 @@ pub fn to_value(target: &Target, parameter: Parameter, setting: &Setting) -> Res
 pub struct State {
     pub controls: Vec<Control>,
     lookup: BTreeMap<String, usize>,
+    pending_since: BTreeMap<usize, std::time::Instant>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -307,11 +309,16 @@ impl Default for State {
                         parameter,
                         observed: None,
                         pending: None,
+                        outcome: crate::safety::ApplyOutcome::Unknown,
                     });
                 }
             }
         }
-        Self { controls, lookup }
+        Self {
+            controls,
+            lookup,
+            pending_since: BTreeMap::new(),
+        }
     }
 }
 impl State {
@@ -371,7 +378,13 @@ impl State {
             })
         {
             control.pending = None;
+            self.pending_since.remove(&index);
         }
+        control.outcome = if control.pending.is_some() {
+            crate::safety::ApplyOutcome::Pending
+        } else {
+            crate::safety::ApplyOutcome::Observed
+        };
         control.observed = Some(value);
         true
     }
@@ -388,9 +401,31 @@ impl State {
             return Err(Error::Unknown);
         }
         self.controls[index].pending = Some(value);
+        self.controls[index].outcome = crate::safety::ApplyOutcome::Pending;
+        self.pending_since.insert(index, std::time::Instant::now());
         Ok(Message {
             address: path,
             values: vec![wire],
         })
+    }
+    pub fn expire_pending(&mut self, now: std::time::Instant) -> Vec<Control> {
+        let expired: Vec<_> = self
+            .pending_since
+            .iter()
+            .filter(|(_, since)| {
+                now.saturating_duration_since(**since) > std::time::Duration::from_secs(3)
+            })
+            .map(|(index, _)| *index)
+            .collect();
+        let mut changes = vec![];
+        for index in expired {
+            self.pending_since.remove(&index);
+            if let Some(control) = self.controls.get_mut(index) {
+                control.pending = None;
+                control.outcome = crate::safety::ApplyOutcome::Unknown;
+                changes.push(control.clone());
+            }
+        }
+        changes
     }
 }

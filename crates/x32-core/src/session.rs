@@ -407,6 +407,7 @@ async fn run(
                 for path in ["/xremote","/xinfo"] {if let Ok(packet)=codec::encode(path,&[]){let _=socket.send(&packet).await;}}
             },
             _=health.tick()=>{
+                let expired=state.expire_pending(std::time::Instant::now());if !expired.is_empty(){if let Ok(mut log)=events.lock(){for control in expired {log.push(crate::events::Change::Control{control});}}snapshots.send_modify(|s|{s.controls=state.controls.clone();if let Ok(log)=events.lock(){s.discrete_cursor=log.cursor();}s.revision+=1;});}
                 meter_seen.retain(|_,seen|seen.elapsed()<Duration::from_millis(2500));meters.send_modify(|current|current.retain(|number,_|meter_seen.contains_key(number)));
                 let expired=rta_lease.borrow().is_none_or(|deadline|deadline<=Instant::now());if expired{meters.send_modify(|current|{current.remove(&6);});}
                 if last_response.elapsed()>Duration::from_secs(5){

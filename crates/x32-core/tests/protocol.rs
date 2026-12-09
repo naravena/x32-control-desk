@@ -146,3 +146,34 @@ fn iem_binary_projection_never_contains_other_bus_samples() {
             ))
     );
 }
+#[test]
+fn missing_echo_expires_to_unknown_without_replaying_or_inventing_observation() {
+    use x32_core::{
+        codec::{Message, Value},
+        safety::ApplyOutcome,
+        state::{Parameter, Setting, State, Target},
+    };
+    let mut state = State::default();
+    assert!(state.observe(&Message {
+        address: "/ch/01/mix/on".into(),
+        values: vec![Value::Int(1)]
+    }));
+    state
+        .prepare(
+            &Target::Channel { index: 1 },
+            Parameter::Mute,
+            Setting::Bool(true),
+        )
+        .expect("observed state");
+    let changes =
+        state.expire_pending(std::time::Instant::now() + std::time::Duration::from_secs(4));
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].observed, Some(Setting::Bool(false)));
+    assert_eq!(changes[0].pending, None);
+    assert_eq!(changes[0].outcome, ApplyOutcome::Unknown);
+    assert!(
+        state
+            .expire_pending(std::time::Instant::now() + std::time::Duration::from_secs(5))
+            .is_empty()
+    );
+}
