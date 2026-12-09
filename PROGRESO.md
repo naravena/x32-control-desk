@@ -48,6 +48,14 @@ de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriore
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
 
+### Cierre adicional Fase 2 — doble toque y extremos
+
+IEM binario `87b3c6d`, push verificado. Doble toque táctil a 0 dB explícito,
+sin depender del dblclick sintetizado por navegador; arrastrar/cancelar no
+cuenta como toque. Un segundo puntero en la misma pista no reemplaza al
+activo. QA amplía a controles máximos y DPI/orientación emulados; no sustituye
+Windows/Safari/tablet físicos. CI Android corregido sigue en ejecución.
+
 ### Cierre adicional Fase 5 — medidores IEM aislados
 
 Caducidad `d7e0007` y bootstrap CI `d7c1199`, ambos con push verificado.

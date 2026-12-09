@@ -62,7 +62,17 @@ try {
   await evaluate("document.querySelector('.desk-bank .desk-fader').focus();document.querySelector('.desk-bank').scrollLeft=130");
   await Bun.sleep(200);
   const stable = await evaluate<boolean>("document.activeElement?.classList.contains('desk-fader')&&document.querySelector('.desk-bank').scrollLeft>=129");if (!stable) throw new Error("Foco o scroll reconstruidos por estado");
+  await evaluate("document.querySelector('.desk-bank').scrollLeft=0");
+  const tapBox = await evaluate<{x:number;y:number}>("(()=>{const box=document.querySelector('.desk-bank .desk-fader').getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2}})()");
+  for (let tap = 0;tap<2;tap++) {await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...tapBox,id:1}]},session);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]},session);}
+  await until(async()=>await evaluate<boolean>("(async()=>{const state=await(await fetch('/api/snapshot',{method:'POST',headers:{'Content-Type':'application/json','X-X32-Contract-Version':'1'},body:'{}'})).json();return state.mode==='demo'&&Math.abs(state.controls.find(control=>control.target.kind==='channel'&&control.target.index===1&&control.parameter==='fader').observed)<0.001})()") ? true : undefined);
   await evaluate("document.querySelector('#themeButton').click()");const light = await send<{data:string}>("Page.captureScreenshot",{format:"png",captureBeyondViewport:false},session);await Bun.write(join(scratch,"light.png"),Buffer.from(light.data,"base64"));
+  await evaluate("document.querySelector('.top-menu').click();for(const input of document.querySelectorAll('dialog[open] input[type=range]')){input.value=input.max;input.dispatchEvent(new Event('input',{bubbles:true}))}[...document.querySelectorAll('dialog[open] button')].find(button=>button.textContent==='Cerrar').click()");
+  for (const [width,height,scale] of [[720,560,1.5],[720,560,2],[390,844,2],[844,390,2]] as const) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:scale,mobile:width<500},session);
+    const valid = await evaluate<boolean>("(()=>{const box=document.querySelector('.master-strip .channel-actions').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth&&box.right<=innerWidth&&box.bottom<=innerHeight})()");
+    if (!valid) {const screenshot = await send<{data:string}>("Page.captureScreenshot",{format:"png",captureBeyondViewport:false},session);await Bun.write(join(scratch,"extreme-failed.png"),Buffer.from(screenshot.data,"base64"));throw new Error(`Controles máximos/DPI emulado ${width}×${height} @${scale}; ${scratch}`);}
+  }
   }
   await evaluate("[...document.querySelectorAll('button')].find(button=>button.textContent==='RTA').click()");
   await until(async()=>await evaluate<boolean>("document.querySelector('.rta-dialog')?.dataset.sequence !== undefined && document.querySelector('.rta-dialog td')?.textContent?.includes('dB')") ? true : undefined);
