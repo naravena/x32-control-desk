@@ -2,19 +2,19 @@
 
 ## Migración v2 — estado actual
 
-Estado actual: Fase 0 completa; entregas 1–6 con avances compilables pero **sin aceptación total**. Mezcla básica, FX flotantes conocidos, Monitor/configuración Talkback, Show lectura y bridge autenticado/binario están implementados. Faltan funciones y comprobaciones de paridad indicadas por control. Legacy, BAT, diseño original y datos se conservan; simulador nunca equivale a hardware verificado.
+Estado actual: Fase 0 completa; core/mezclador/envíos/procesado/RTA/presets, IPC Windows, bridge FOH/IEM y APK Android debug implementados y comprobados según el registro. **No hay aceptación total de v2**: curva DSP exacta y funciones avanzadas 4A–4D siguen limitadas por contratos/catálogo no acreditados; faltan verificaciones físicas, firma de producción y Safari/TLS. Legacy, BAT original, diseño y datos se conservan; simulación no acredita hardware.
 
 | Fase v2 | Estado |
 |---|---|
 | 0 — Base, referencia y Bun | Completada en c2ab07e |
-| 1 — Core asíncrono | Base implementada; aceptación parcial, pendientes indicados abajo |
+| 1 — Core asíncrono | Implementado: protocolo/estado/eventos, presets no destructivos, medidores y pendientes con caducidad; capturas físicas pendientes |
 | 2 — Interfaz adjunta | Mezclador/envíos/procesado físico/RTA/gestos; QA Edge emulada correcta; curva DSP exacta y aceptación física pendientes |
 | 3 — Tauri Windows | IPC/binario/descubrimiento implementados; GUI nativa instalada y hardware pendientes |
 | 4A — Headamp/routing | Guardas implementadas; bloqueada activación por mapa de firmware/fuente física desconocido |
 | 4B — FX | Parámetros flotantes conocidos FX 1–4; catálogo ampliado/5–8/inserts pendiente |
 | 4C — Monitor/utilidades | Monitor y configuración Talkback; activación/destinos y utilidades no acreditadas bloqueadas |
 | 4D — Show Control | Lectura manual implementada; operaciones por firmware no acreditadas bloqueadas |
-| 5 — Bridge/web/iOS | Bridge autenticado, IEM, multicliente y QR; Safari/TLS/PWA completa y medidores IEM pendientes |
+| 5 — Bridge/web/iOS | Bridge autenticado, IEM con binario aislado, multicliente y QR; Safari/TLS/PWA completa pendientes |
 | 6 — Android/CI | Windows/Android arm64 debug compilan; CI APK añadido; firma producción y aceptación física pendientes |
 
 HEAD base de esta continuación: `c2ab07e`. Cierres: F1 `e542c52`, F2 `0369f77`, F3 `e77d0a2`, 4A `e483d08`, 4B `78495b7`, 4C `9d27e4d`, 4D `d4318b7`, F5 `1b3254a`; F6 `1bb266d` y presets adicionales F1 `6200360`, con push verificado. El cierre adicional F2 es el commit que contiene su entrada (consultar git log). Rama: `agents/lee-agents-md-y-el-apartado-migracio-n`.
@@ -28,7 +28,7 @@ Conservar cambios ajenos, legacy y BAT; sin escrituras de prueba sobre hardware,
 tags ni releases. Si falla push, conservar commits y continuar localmente sin
 reintentar sin información nueva. Registrar verificaciones físicas, firmas y
 credenciales pendientes y continuar trabajo independiente. No declarar completas
-fases que solo tengan fronteras o placeholders. Siguiente acción tras esta entrega: cerrar faltantes de software de F1/F2 (presets editables, procesado/envíos y eventos ordenados), después completar verificaciones de plataforma cuando estén disponibles. No se revoca la autorización de continuidad.
+fases que solo tengan fronteras o placeholders. Siguiente acción: acreditar contratos/catálogos avanzados por firmware (4A–4D y curva DSP), sin habilitar rutas dudosas; después realizar aceptación Windows/Android/iOS con hardware y TLS/firma de prueba identificados. Presets editables, procesado/envíos, eventos, RTA y Android ya no son pendientes de preparación. No se revoca la autorización de continuidad.
 
 Comprobaciones Fase 0: frozen install, typecheck (browser y herramientas separados),
 lint, build y test UI correctos (1 prueba, 6 aserciones); error temporal de tipo
@@ -47,6 +47,46 @@ ejecutado la GUI ni tocado hardware. Pendientes: paridad funcional v2, pruebas
 de hardware, lector de pantalla, DPI/zoom y plataformas, según fases posteriores.
 
 ### Registro v2 (los pendientes históricos resueltos se indican en la entrega posterior)
+
+### Resumen de esta continuación — 2026-12-09
+
+HEAD de código: `549939d`; rama original conservada, pushes verificados en cada
+entrega. Commits de la continuación: `bf4d323`, `7067fc6`, `5703362`, `778ca23`,
+`21b864e`, `0c4ddf1`, `b6080ba`, `d7e0007`, `d7c1199`, `87b3c6d`, `ee38fe3`,
+`e7e2cfb`, `549939d`. Este registro documental no cambia el binario.
+Puertas vigentes: typecheck/lint/build Bun y 10 tests/30 aserciones; fmt,
+clippy workspace/all-targets con -D warnings y tests workspace correctos.
+QA Edge: seis tamaños, claro/oscuro, dos punteros, doble toque, foco/scroll,
+Main, controles máximos, DPI 150/200 % y orientación emulados; QR, RTA,
+procesado e IEM con cookies/contextos separados. No es Safari/Windows DPI físico.
+CI `48193402227` (e7e2cfb) completó UI/core/Windows/Android y adjuntó artefactos.
+CI `48193982617` (549939d): UI/core/Windows/Android correctos; artefactos dist, Windows sin firma y APK debug presentes con checksums.
+APK local limpio, código 549939d: 150673139 bytes,
+SHA256 `8dd904987ab064297c699847f78c3ab16f27c09aad5a4ff06989089df559e130`;
+firma debug verificada, min24/target37/arm64. Rehecho desde salida Android limpia
+para evitar huecos de empaquetado incremental. No hay firma de producción.
+Legacy/referencia/BAT original sin modificaciones; el BAT nuevo de Gradle es
+solo parte del proyecto Android generado. Datos/filas y generaciones anteriores
+no se sobrescriben. Ninguna prueba escribe en la mesa física.
+
+**Límites restantes, no fases aceptadas:** fuente/medición de curva EQ DSP;
+mapa físico de preamp/compartición y routing por firmware (4A); catálogo/unidades
+FX ampliado, slots 5–8 e inserts (4B); liberación Talkback/destinos y utilidades
+no acreditadas (4C); operaciones Show/safes/Undo por firmware (4D). Permanecen
+deshabilitados, no se sustituyen con simulación. Aceptación Windows instalada,
+lector de pantalla, Android Wi-Fi sin PC/permiso denegado/cambios de red y Safari
+con TLS confiable requieren los dispositivos/entorno correspondientes.
+Siguiente acción técnica: acreditar esas capacidades con fuente/firmware y
+capturas reproducibles antes de habilitarlas; seguir la autorización vigente,
+sin escrituras de prueba automáticas ni borrar legacy. Las tablas históricas
+de abajo conservan sus pendientes de entonces; esta matriz es el estado actual.
+
+**Desincronización:** UDP no confirma aplicación, ecos pueden perderse o llegar
+reordenados; pendientes sin eco caducan Unknown, no se recrean tras reconectar.
+Medidores sin nuevas secuencias caducan. Abortar HTTP no revierte una orden
+aceptada; no se reenvía. No prometer transacciones de presets. JSON antiguo con
+claves dudosas exige revisión/reimportación conservando el original. APK/CI
+deben usarse por SHA; una firma debug no sustituye validación de dispositivo.
 
 ### Corrección Fase 1 — pendientes sin eco
 
